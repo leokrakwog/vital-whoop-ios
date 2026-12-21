@@ -1,0 +1,195 @@
+import XCTest
+@testable import VITALCore
+
+final class VITALCoreTests: XCTestCase {
+    func testRMSSDKnownVector() throws {
+        let result = try HRVCalculator.rmssd(milliseconds: [800, 810, 790, 805, 795])
+        XCTAssertEqual(result, sqrt(206.25), accuracy: 0.001)
+    }
+
+    func testRMSSDFiltersImplausibleIntervals() throws {
+        let result = try HRVCalculator.rmssd(milliseconds: [800, 810, 2_500, 790, 805, 795])
+        XCTAssertGreaterThan(result, 0)
+    }
+
+    func testRMSSDFailsWithInsufficientValidIntervals() {
+        XCTAssertThrowsError(try HRVCalculator.rmssd(milliseconds: [100, 2_500, 800]))
+    }
+
+    func testReadinessReturnsScoreWithTwoPersonalMetrics() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let snapshot = DailySnapshot(date: date, hrvRMSSDMilliseconds: 60, restingHeartRateBPM: 50, sampleCounts: .init(hrvWindows: 1, restingHeartRateNights: 1))
+        let baseline = PersonalBaseline(
+            hrvRMSSD: .init(mean: 50, standardDeviation: 5, sampleCount: 14),
+            restingHeartRate: .init(mean: 55, standardDeviation: 3, sampleCount: 14)
+        )
+        let result = ReadinessEngine.evaluate(snapshot: snapshot, baseline: baseline)
+        XCTAssertNotNil(result.score)
+        XCTAssertEqual(result.confidence, .medium)
+    }
+
+    func testReadinessAbstainsWithInsufficientMetrics() {
+        let snapshot = DailySnapshot(date: .now, hrvRMSSDMilliseconds: 60)
+        let result = ReadinessEngine.evaluate(snapshot: snapshot, baseline: .init())
+        XCTAssertNil(result.score)
+        XCTAssertEqual(result.confidence, .low)
+    }
+
+    func testReadinessRequiresCurrentSampleCounts() {
+        let snapshot = DailySnapshot(
+            date: .now,
+            hrvRMSSDMilliseconds: 60,
+            restingHeartRateBPM: 50,
+            sampleCounts: .init()
+        )
+        let baseline = PersonalBaseline(
+            hrvRMSSD: .init(mean: 50, standardDeviation: 5, sampleCount: 14),
+            restingHeartRate: .init(mean: 55, standardDeviation: 3, sampleCount: 14)
+        )
+        let result = ReadinessEngine.evaluate(snapshot: snapshot, baseline: baseline)
+        XCTAssertNil(result.score)
+    }
+
+    func testEdwardsLoadUsesWeightedZones() {
+        let samples = [
+            HeartRateMinute(heartRateBPM: 110), // 55% -> 1
+            HeartRateMinute(heartRateBPM: 130), // 65% -> 2
+            HeartRateMinute(heartRateBPM: 170)  // 85% -> 4
+        ]
+        XCTAssertEqual(TrainingLoadCalculator.edwardsLoad(minutes: samples, maximumHeartRateBPM: 200), 7)
+    }
+
+    func testReadinessRejectsBaselineWithFewerThanSevenSamples() {
+        let snapshot = DailySnapshot(
+            date: Date(timeIntervalSince1970: 1_700_000_000),
+            hrvRMSSDMilliseconds: 60,
+            restingHeartRateBPM: 50,
+            sampleCounts: .init(hrvWindows: 1, restingHeartRateNights: 1)
+        )
+        let baseline = PersonalBaseline(
+            hrvRMSSD: .init(mean: 50, standardDeviation: 5, sampleCount: 6),
+            restingHeartRate: .init(mean: 55, standardDeviation: 3, sampleCount: 6)
+        )
+        let result = ReadinessEngine.evaluate(snapshot: snapshot, baseline: baseline)
+        XCTAssertNil(result.score)
+    }
+
+    func testBaselineUsesCompletedNonDemoDaysInRollingWindow() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let end = Date(timeIntervalSince1970: 1_700_000_000)
+        let endDay = calendar.startOfDay(for: end)
+        let snapshots = (1...8).map { offset in
+            DailySnapshot(
+                date: calendar.date(byAdding: .day, value: -offset, to: endDay)!,
+                hrvRMSSDMilliseconds: Double(40 + offset),
+                restingHeartRateBPM: Double(60 - offset) + 1,
+                sampleCounts: .init(hrvWindows: 1, restingHeartRateNights: 1),
+                origin: .whoop
+            )
+        } + [
+            DailySnapshot(date: endDay, hrvRMSSDMilliseconds: 200, sampleCounts: .init(hrvWindows: 1), origin: .whoop),
+            DailySnapshot(date: calendar.date(byAdding: .day, value: -2, to: endDay)!, hrvRMSSDMilliseconds: 99,
+                          sampleCounts: .init(hrvWindows: 1), origin: .demo)
+        ]
+
+        let baseline = BaselineCalculator.calculate(from: snapshots, endingBefore: end, windowDays: 28, calendar: calendar)
+        XCTAssertEqual(baseline.hrvRMSSD?.sampleCount, 8)
+        XCTAssertEqual(baseline.hrvRMSSD?.mean ?? 0, 44.5, accuracy: 0.001)
+        XCTAssertEqual(baseline.restingHeartRate?.sampleCount, 8)
+        XCTAssertEqual(baseline.windowDays, 28)
+    }
+
+    func testBaselineRequiresSevenValidDailySamplesPerMetric() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let snapshots = (1...6).map { offset in
+            DailySnapshot(date: date.addingTimeInterval(-Double(offset) * 86_400),
+                          hrvRMSSDMilliseconds: 50,
+                          sampleCounts: .init(hrvWindows: 1), origin: .whoop)
+        }
+        let baseline = BaselineCalculator.calculate(from: snapshots, endingBefore: date)
+        XCTAssertNil(baseline.hrvRMSSD)
+    }
+}
+
+final class Whoop5ProtocolTests: XCTestCase {
+    private let clientHello: [UInt8] = [
+        0xAA, 0x01, 0x08, 0x00, 0x00, 0x01, 0xE6, 0x71,
+        0x23, 0x01, 0x91, 0x01, 0x36, 0x3E, 0x5C, 0x8D
+    ]
+
+    func testDocumentedClientHelloFrame() throws {
+        let frame = try Whoop5FrameDecoder.decode(clientHello)
+        XCTAssertEqual(frame.packetType, 35)
+        XCTAssertEqual(frame.sequence, 1)
+        XCTAssertEqual(frame.command, 0x91)
+        XCTAssertEqual(frame.payload, [0x01])
+    }
+
+    func testRejectsCorruptHeaderChecksum() {
+        var corrupted = clientHello
+        corrupted[4] ^= 0x01
+        XCTAssertThrowsError(try Whoop5FrameDecoder.decode(corrupted)) { error in
+            XCTAssertEqual(error as? Whoop5FrameError, .headerChecksumMismatch)
+        }
+    }
+
+    func testRejectsCorruptPayloadChecksum() {
+        var corrupted = clientHello
+        corrupted[11] ^= 0x01
+        XCTAssertThrowsError(try Whoop5FrameDecoder.decode(corrupted)) { error in
+            XCTAssertEqual(error as? Whoop5FrameError, .payloadChecksumMismatch)
+        }
+    }
+
+    func testReassemblesFragmentedNotification() {
+        var reassembler = Whoop5FrameReassembler()
+        XCTAssertTrue(reassembler.append(Array(clientHello[0..<5])).isEmpty)
+        let output = reassembler.append(Array(clientHello[5..<clientHello.count]))
+        XCTAssertEqual(output.count, 1)
+        XCTAssertEqual(try? output[0].get().packetType, 35)
+    }
+}
+
+final class StandardHeartRateParserTests: XCTestCase {
+    func testParsesHeartRateAndRRIntervals() throws {
+        let result = try StandardHeartRateParser.parse([0x10, 0x48, 0x00, 0x04, 0xC0, 0x03])
+        XCTAssertEqual(result.heartRateBPM, 72)
+        XCTAssertEqual(result.rrIntervalsMilliseconds.count, 2)
+        XCTAssertEqual(result.rrIntervalsMilliseconds[0], 1_000, accuracy: 0.001)
+        XCTAssertEqual(result.rrIntervalsMilliseconds[1], 937.5, accuracy: 0.001)
+    }
+
+    func testParsesUInt16HeartRateAndOptionalEnergy() throws {
+        let result = try StandardHeartRateParser.parse([0x09, 0x2C, 0x01, 0x0A, 0x00])
+        XCTAssertEqual(result.heartRateBPM, 300)
+        XCTAssertEqual(result.energyExpendedKiloJoules, 10)
+    }
+
+    func testDetectsTruncatedRRData() {
+        XCTAssertThrowsError(try StandardHeartRateParser.parse([0x10, 0x48, 0x00, 0x04, 0x01]))
+    }
+}
+
+
+final class DailySnapshotRepositoryTests: XCTestCase {
+    func testUpsertReplacesSameCalendarDayAndPersists() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VITALTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let firstDate = calendar.date(from: DateComponents(year: 2023, month: 11, day: 15, hour: 9))!
+        let secondDate = firstDate.addingTimeInterval(6 * 60 * 60)
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+
+        try await repository.upsert(DailySnapshot(date: firstDate, hrvRMSSDMilliseconds: 48, origin: .whoop), calendar: calendar)
+        try await repository.upsert(DailySnapshot(date: secondDate, hrvRMSSDMilliseconds: 55, origin: .whoop), calendar: calendar)
+
+        let stored = try await repository.allSnapshots()
+        XCTAssertEqual(stored.count, 1)
+        XCTAssertEqual(stored.first?.hrvRMSSDMilliseconds, 55)
+        XCTAssertEqual(stored.first?.date, secondDate)
+    }
+}

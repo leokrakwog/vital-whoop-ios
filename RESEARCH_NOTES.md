@@ -1,0 +1,69 @@
+# VITAL — source audit and implementation decisions
+
+Audit date: 2026-12-21
+
+## Repository comparison
+
+### 1. `ryanbr/noop` — primary protocol and iOS reference
+
+Repository: https://github.com/ryanbr/noop
+
+Findings from the current README and technical documentation:
+
+- It contains shared Swift packages for protocol decoding, storage, analytics, import and design, and has an explicit `NOOPiOS` target. The iOS installation guide describes unsigned IPA releases installed through AltStore or SideStore.
+- Its protocol guide documents WHOOP 5.0/MG GATT service `fd4b0001-cce1-4033-93ce-002d5875f58a`, command characteristic `fd4b0002-...`, notification characteristics `...0003`, `...0004`, `...0005`, `...0007`, plus standard Heart Rate (`180D`) and Battery (`180F`) services.
+- WHOOP 5.0 framing uses a CRC16-Modbus header check and CRC32 payload check; the frame layout differs from WHOOP 4.0.
+- The guide identifies realtime packets, historical records, events and metadata as distinct packet types. This is the protocol seam VITAL should implement behind a pure Swift decoder, keeping CoreBluetooth out of the decoder package.
+- Its README currently says iOS live BLE is newer and less battle-tested than the macOS/Android experience. We must validate on the actual iPhone/strap rather than assume that publishing an IPA means the full lifecycle is proven.
+
+License:
+
+- The repository's own original code and documentation are under PolyForm Noncommercial 1.0.0. Its license explicitly permits personal hobby/research use without anticipated commercial application, requires the license and required notice to accompany distributed copies, and states protocol facts (UUIDs, frame layouts, CRC parameters and byte offsets) may be reused as factual information.
+- Required notice: `Copyright 2026 NoopApp`.
+- If VITAL later copies or adapts NOOP source files, preserve this notice and the full license text in the distribution. This project is presently a clean implementation of the initial core; no NOOP source files have been copied into this milestone.
+
+### 2. `mitchellfgibson/apollo-hacked` — Swift architecture and implementation reference
+
+Repository: https://github.com/mitchellfgibson/apollo-hacked
+
+- The README describes a native SwiftUI iOS/macOS app and pure Swift packages for `WhoopProtocol`, `WhoopStore`, `StrandAnalytics`, `StrandImport` and `StrandDesign`.
+- It reports a tested HRV / recovery / strain / sleep stack and calls out a pipelined historical offload engine with separate acknowledged and durable cursors.
+- The README credits prior WHOOP 4.0 work from `johnmiddleton12/my-whoop` and WHOOP 5.0 framing from `b-nnett/goose`.
+- The technical analytics document itself says some engines are library-only and not yet wired into its app pipeline. A module existing in a repository is not proof that the user-facing app currently uses it.
+- No top-level LICENSE file was visible in the repository file listing during this audit. Therefore VITAL will not copy Apollo's original source code unless its author supplies an applicable license. Its public technical documentation can still inform our independent design review.
+
+### 3. `OpenStrap/analytics` — algorithm research reference
+
+Repository: https://github.com/OpenStrap/analytics
+
+- Its README describes a pure Dart analytics library, explicitly scoped around a 1 Hz WHOOP 4.0 substrate (RR, HR, accelerometer and relative ADC channels).
+- Its algorithm index cites published methods for sleep-window detection, HRV time/frequency analysis, PRSA, CUSUM, readiness based on ln(RMSSD), Banister TRIMP, Baevsky stress index and other measures.
+- The code is AGPL-3.0. VITAL will use the publications and documented method descriptions as research leads, not copy its Dart implementation into a differently licensed app. We must also verify which inputs are actually exposed by the WHOOP 5.0 records before porting any method.
+
+### 4. `OpenStrap/edge` — product and integration reference
+
+Repository: https://github.com/OpenStrap/edge
+
+- Flutter app with a broad device/data product surface and a large active issue/PR history.
+- AGPL-3.0. Use for behaviour comparisons and test cases; do not copy source into VITAL without an explicit decision to comply with the licence's distribution obligations.
+
+## Initial VITAL decisions
+
+1. Native SwiftUI application; a platform-pure Swift package owns models and calculations.
+2. CoreBluetooth stays in the iOS app layer; raw bytes are passed to pure parsing code.
+3. Start with a BLE discovery-only screen using the documented WHOOP 5.0/MG service UUID. Do not send commands to the strap until the packet/command map and safe handshake have been reviewed.
+4. The prototype now includes a decoder for the documented standard Heart Rate Measurement (0x2A37) payload, including HR and RR interval conversion, and the iOS app attempts to subscribe to that standard service after connection. This has not yet been validated on the physical WHOOP.
+5. Use transparent, testable methods. RMSSD and a provisional personal-baseline composite are implemented for the demo. They are explicitly not WHOOP's proprietary algorithms.
+6. Do not calculate SpO2, temperature, sleep stages or VO2max unless the corresponding sensor streams are decoded, their units/quality are understood and the calculation is supported by evidence.
+7. Store raw records separately from derived metrics; the prototype uses JSON only until the historical schema is verified, then migrate to versioned SQLite.
+8. Validate specifically against WHOOP 5.0 firmware 50.41.1.0 on hardware. Repository support claims alone are insufficient.
+
+## Sources reviewed
+
+- NOOP README and iOS instructions: https://github.com/ryanbr/noop and https://github.com/ryanbr/noop/blob/main/docs/IOS.md
+- NOOP license: https://raw.githubusercontent.com/ryanbr/noop/main/LICENSE
+- Apollo README: https://github.com/mitchellfgibson/apollo-hacked/blob/main/README.md
+- Apollo protocol docs: https://github.com/mitchellfgibson/apollo-hacked/blob/main/docs/PROTOCOL.md
+- Apollo analytics docs: https://github.com/mitchellfgibson/apollo-hacked/blob/main/docs/ANALYTICS.md
+- OpenStrap analytics algorithm index: https://github.com/OpenStrap/analytics/blob/main/ALGORITHMS.md
+- OpenStrap Edge: https://github.com/OpenStrap/edge

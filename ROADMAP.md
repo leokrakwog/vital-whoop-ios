@@ -1,0 +1,50 @@
+# VITAL roadmap
+
+## Milestone 0 — foundation (created)
+- [x] SwiftUI app shell and five primary tabs.
+- [x] Demo fixtures visibly marked as demo-only.
+- [x] Pure Swift core package.
+- [x] Basic RMSSD implementation with physiological interval bounds.
+- [x] Provisional personal-baseline readiness composite with abstention when data are insufficient.
+- [x] Edwards-style zone-weighted training-load calculator (not WHOOP Strain).
+- [x] WHOOP 5.0/MG frame envelope decoder with CRC16-Modbus and CRC32 validation.
+- [x] BLE fragment reassembler.
+- [x] Bluetooth SIG Heart Rate Measurement (2A37) parser for HR and RR intervals.
+- [x] BLE discovery/connection layer, read-only enumeration of the custom WHOOP GATT service, and subscription attempts for standard 2A37 Heart Rate and 2A19 Battery characteristics (hardware validation pending).
+- [x] Local JSON persistence primitive and day-level snapshot repository with upsert semantics.
+- [x] 18 automated core tests passing on the available Swift 6.2 Linux toolchain.
+- [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS (first Xcode CI run pending).
+- [x] Windows instructions for publishing the project to a public GitHub repository.
+
+## Milestone 1 — actual strap acquisition
+- [ ] Verify on the physical WHOOP that connection and standard Heart Rate/Battery subscriptions work on firmware 50.41.1.0.
+- [ ] Add robust connection state, timeout handling, reconnect and explicit disconnect.
+- [ ] Capture sanitized protocol fixtures from the user's own device for reproducible tests.
+- [ ] Verify custom 5.0 notifications, packet sequencing and notification fragment boundaries.
+- [ ] Confirm firmware 50.41.1.0 compatibility on hardware.
+
+## Milestone 2 — historical data pipeline
+- [ ] Implement schema-driven type/sequence-specific record decoder.
+- [ ] Decode one record family at a time and add fixture tests for every supported version.
+- [ ] Add crash-safe offload cursors and duplicate protection.
+- [ ] Store raw frames, decoded samples and derived metrics separately.
+- [ ] Migrate prototype JSON persistence to versioned SQLite.
+
+## Milestone 3 — validated analytics
+- [ ] HRV quality and ectopic-beat handling; compare independent implementations.
+- [ ] Personal baselines with minimum sample thresholds and confidence.
+- [ ] Sleep-window detection and sleep staging only after required accelerometer/HR features are validated.
+- [ ] RHR, respiratory rate and stress calculations with method citations and quality flags.
+- [ ] Exercise load/TRIMP and fitness trends; only calculate VO2max when inputs support it.
+- [ ] Compare VITAL outputs with external exports and known reference implementations.
+
+## Milestone 4 — product polish
+- [ ] Persist and migrate user settings and data safely.
+- [ ] Import Apple Health/CSV where technically and legally appropriate.
+- [ ] Export user data in documented formats.
+- [ ] Accessibility, localization, battery use and background BLE investigation.
+- [ ] Prepare repeatable signed IPA release instructions for AltStore/SideStore.
+
+## Release gate
+
+VITAL must not display a metric as real unless it is derived from real input data with an identifiable method. A metric without adequate signal quality or baseline must display “insufficient data” instead of a score. The app is for personal wellness exploration, not medical diagnosis.

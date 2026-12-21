@@ -1,0 +1,38 @@
+name: VITAL iOS build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Core tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run VITALCore tests
+        run: swift test --package-path VITALCore
+
+  ios-build:
+    name: Build unsigned iOS app
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build and package unsigned IPA
+        run: bash scripts/build_unsigned_ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VITAL-unsigned-IPA
+          path: VITAL-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
