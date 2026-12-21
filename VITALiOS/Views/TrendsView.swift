@@ -13,7 +13,10 @@ struct TrendsView: View {
                         Text("Come cambiano le tue metriche").font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
-                        SectionHeading(title: "HRV · RMSSD", subtitle: "Ultimi 8 giorni · dati dimostrativi")
+                        SectionHeading(
+                            title: "HRV · RMSSD",
+                            subtitle: model.isHistoryDemo ? "Ultimi 8 giorni · dati dimostrativi" : "Storico locale · record non dimostrativi"
+                        )
                         Chart(model.history) { item in
                             if let value = item.hrvRMSSDMilliseconds {
                                 LineMark(x: .value("Giorno", item.date), y: .value("HRV", value))

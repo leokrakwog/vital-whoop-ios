@@ -24,12 +24,13 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: VITAL
-        CURRENT_PROJECT_VERSION: "1"
-        MARKETING_VERSION: "0.1.0"
-        INFOPLIST_KEY_CFBundleVersion: "1"
-        INFOPLIST_KEY_CFBundleShortVersionString: "0.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.2.0"
+        INFOPLIST_KEY_CFBundleVersion: "2"
+        INFOPLIST_KEY_CFBundleShortVersionString: "0.2.0"
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "VITAL usa Bluetooth per trovare e sincronizzare il tuo WHOOP personale."
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         CODE_SIGN_STYLE: Automatic
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES

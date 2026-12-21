@@ -12,14 +12,16 @@ struct LoadView: View {
                         Text("Attività cardiovascolare e sforzo").font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
-                        SectionHeading(title: "Stima dimostrativa")
+                        SectionHeading(title: model.isDemoMode ? "Stima dimostrativa" : "Carico registrato")
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(model.today.estimatedStrain.map { String(format: "%.1f", $0) } ?? "—")
                                 .font(.system(size: 54, weight: .bold, design: .rounded))
-                            Text("/ 21 · placeholder")
+                            Text(model.isDemoMode ? "/ 21 · placeholder" : "/ 21 · sperimentale")
                                 .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                         }
-                        Text("Questo valore è un dato dimostrativo usato soltanto per sviluppare l'interfaccia. Non è calcolato dal sensore e non replica lo Strain WHOOP.")
+                        Text(model.isDemoMode
+                             ? "Questo valore è un dato dimostrativo usato soltanto per sviluppare l'interfaccia. Non è calcolato dal sensore e non replica lo Strain WHOOP."
+                             : "Il carico non è ancora calcolato dai dati WHOOP disponibili. VITAL non replica lo Strain proprietario.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                     Panel {

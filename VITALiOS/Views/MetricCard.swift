@@ -12,8 +12,10 @@ struct MetricCard: View {
         VStack(alignment: .leading, spacing: 11) {
             HStack {
                 Text(title.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1)
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(0.6)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                     .foregroundStyle(VITALTheme.muted)
                 Spacer(minLength: 0)
                 Image(systemName: symbol)

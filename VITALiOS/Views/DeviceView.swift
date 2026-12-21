@@ -1,6 +1,8 @@
 import SwiftUI
+import Combine
 
 struct DeviceView: View {
+    @EnvironmentObject private var model: AppModel
     @StateObject private var scanner = WhoopBLEScanner()
 
     var body: some View {
@@ -104,6 +106,15 @@ struct DeviceView: View {
                         }
                     }
                     Panel {
+                        SectionHeading(title: "Archivio locale")
+                        Text(model.storageStatus)
+                            .font(.system(size: 12))
+                            .foregroundStyle(VITALTheme.muted)
+                        Text("I dati reali vengono conservati sul dispositivo. I valori dimostrativi non vengono salvati nell'archivio WHOOP.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(VITALTheme.muted)
+                    }
+                    Panel {
                         SectionHeading(title: "Limiti di questa fase")
                         Text("VITAL si collega e prova a leggere HR/RR e batteria tramite i servizi Bluetooth standard. Non esegue ancora il pairing del canale proprietario, la decodifica dello storico o il backfill completo. Questi passaggi verranno aggiunti dopo l'audit dei record WHOOP 5.0 e verificati sul tuo firmware 50.41.1.0.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
@@ -111,6 +122,9 @@ struct DeviceView: View {
                 }
                 .padding(18)
             }
+        }
+        .onReceive(scanner.$heartRateBPM.combineLatest(scanner.$latestRRIntervals)) { sample in
+            model.ingestLiveHeartRate(sample.0, rrIntervals: sample.1)
         }
         .onDisappear { scanner.stopScan() }
     }

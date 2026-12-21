@@ -1,0 +1,31 @@
+name: VITAL
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  VITALCore:
+    path: VITALCore
+targets:
+  VITAL:
+    type: application
+    platform: iOS
+    sources:
+      - path: VITALiOS
+    dependencies:
+      - package: VITALCore
+        product: VITALCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vital.personal
+        PRODUCT_NAME: VITAL
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: VITAL
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "VITAL usa Bluetooth per trovare e sincronizzare il tuo WHOOP personale."
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES

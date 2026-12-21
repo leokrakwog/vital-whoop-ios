@@ -7,6 +7,34 @@ final class VITALCoreTests: XCTestCase {
         XCTAssertEqual(result, sqrt(206.25), accuracy: 0.001)
     }
 
+    func testLatestHeartRateFieldRoundTripsThroughCodable() throws {
+        let original = DailySnapshot(
+            date: Date(timeIntervalSince1970: 1_700_000_000),
+            latestHeartRateBPM: 74,
+            origin: .whoop
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let decoded = try decoder.decode(DailySnapshot.self, from: encoder.encode(original))
+        XCTAssertEqual(decoded.latestHeartRateBPM, 74)
+        XCTAssertNil(decoded.averageHeartRateBPM)
+        XCTAssertEqual(decoded.origin, .whoop)
+    }
+
+    func testLegacySnapshotWithoutLatestHeartRateStillDecodes() throws {
+        let legacy = """
+        {"date":"2023-11-14T22:13:20Z","sampleCounts":{"hrvWindows":0,"restingHeartRateNights":0,"respiratoryRateNights":0},"origin":"whoop"}
+        """.data(using: .utf8)!
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let decoded = try decoder.decode(DailySnapshot.self, from: legacy)
+        XCTAssertNil(decoded.latestHeartRateBPM)
+    }
+
     func testRMSSDFiltersImplausibleIntervals() throws {
         let result = try HRVCalculator.rmssd(milliseconds: [800, 810, 2_500, 790, 805, 795])
         XCTAssertGreaterThan(result, 0)

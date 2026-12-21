@@ -69,6 +69,7 @@ public struct DailySnapshot: Codable, Sendable, Identifiable, Equatable {
     public var restingHeartRateBPM: Double?
     public var respiratoryRatePerMinute: Double?
     public var averageHeartRateBPM: Double?
+    public var latestHeartRateBPM: Double?
     public var estimatedStrain: Double?
     public var sleep: SleepSummary?
     public var sampleCounts: MetricSampleCounts
@@ -80,6 +81,7 @@ public struct DailySnapshot: Codable, Sendable, Identifiable, Equatable {
         restingHeartRateBPM: Double? = nil,
         respiratoryRatePerMinute: Double? = nil,
         averageHeartRateBPM: Double? = nil,
+        latestHeartRateBPM: Double? = nil,
         estimatedStrain: Double? = nil,
         sleep: SleepSummary? = nil,
         sampleCounts: MetricSampleCounts = .init(),
@@ -90,6 +92,7 @@ public struct DailySnapshot: Codable, Sendable, Identifiable, Equatable {
         self.restingHeartRateBPM = restingHeartRateBPM
         self.respiratoryRatePerMinute = respiratoryRatePerMinute
         self.averageHeartRateBPM = averageHeartRateBPM
+        self.latestHeartRateBPM = latestHeartRateBPM
         self.estimatedStrain = estimatedStrain
         self.sleep = sleep
         self.sampleCounts = sampleCounts

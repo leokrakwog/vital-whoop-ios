@@ -11,7 +11,9 @@ struct TodayView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     header
-                    demoNotice
+                    if model.isDemoMode {
+                        demoNotice
+                    }
                     readinessPanel
                     metricsGrid
                     sleepPreview
@@ -69,22 +71,27 @@ struct TodayView: View {
                     .padding(.vertical, 6)
                     .background(VITALTheme.accent.opacity(0.12), in: Capsule())
             }
-            HStack(spacing: 22) {
+            HStack(alignment: .center, spacing: 16) {
                 ReadinessRing(score: model.readiness.score)
-                    .frame(width: 142, height: 142)
+                    .frame(width: 116, height: 116)
+                    .layoutPriority(1)
+
                 VStack(alignment: .leading, spacing: 8) {
                     Text(readinessLabel)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
                     Text(model.readiness.explanation)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                         .foregroundStyle(VITALTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("SCORE PROVVISORIO VITAL")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(1)
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .tracking(0.8)
                         .foregroundStyle(VITALTheme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 5)
         }
@@ -108,7 +115,11 @@ struct TodayView: View {
             MetricCard(title: "Respirazione", value: formatted(model.today.respiratoryRatePerMinute, suffix: "/min"),
                        caption: "Frequenza", symbol: "lungs.fill", tint: VITALTheme.secondaryAccent)
             MetricCard(title: "Carico", value: formatted(model.today.estimatedStrain, suffix: ""),
-                       caption: "Stima dimostrativa", symbol: "flame.fill", tint: VITALTheme.warning)
+                       caption: model.isDemoMode ? "Stima dimostrativa" : "Non ancora calcolato", symbol: "flame.fill", tint: VITALTheme.warning)
+            if let heartRate = model.today.latestHeartRateBPM {
+                MetricCard(title: "HR live", value: formatted(heartRate, suffix: "bpm"),
+                           caption: "Ultima lettura BLE", symbol: "heart.fill", tint: Color(red: 1, green: 0.40, blue: 0.43))
+            }
         }
     }
 

@@ -60,7 +60,9 @@ struct SleepView: View {
         Panel {
             SectionHeading(
                 title: "Architettura del sonno",
-                subtitle: "Segmenti dimostrativi, non misurati dal sensore"
+                subtitle: model.isDemoMode
+                    ? "Segmenti dimostrativi, non misurati dal sensore"
+                    : "Dati effettivamente disponibili nel record"
             )
 
             SleepStageBar(stages: stageSegments)

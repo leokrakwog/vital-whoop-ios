@@ -15,7 +15,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Bluetooth SIG Heart Rate Measurement (0x2A37) parser for HR and RR intervals.
 - CoreBluetooth discovery/connection attempt using the documented WHOOP 5.0/MG service UUID, read-only enumeration of its custom GATT characteristics, and subscription attempts for standard Heart Rate and Battery characteristics. Physical-device validation, proprietary-channel pairing and historical offload are not implemented yet.
 - Local JSON snapshot repository with day-level upsert, plus a simple persistence primitive for early development. Production storage will use a versioned database after the record schema is audited.
-- **18 Swift core tests pass** on Swift 6.2 / Linux in the current development environment.
+- **20 Swift core tests pass** on Swift 6.2 / Linux in the current development environment.
 - GitHub Actions workflow: Linux core tests and a macOS Xcode build that packages an unsigned iOS IPA.
 
 ## Build the core on Windows, macOS or Linux
@@ -41,6 +41,10 @@ After the first push:
 3. Download the `VITAL-unsigned-IPA` artifact from the successful workflow run.
 
 The CI artifact is **unsigned**: it cannot be installed on the iPhone as-is. Signing with a free Apple ID through AltStore or SideStore is a separate step; free signing normally expires after seven days. The iOS build has not yet been executed in this Linux development environment, so the first macOS CI run is the actual Xcode compile check.
+
+## Release 0.2.0
+
+Release 0.2.0 adds an explicit generated launch screen for modern iPhone layouts, updates CI to Xcode 27 / iOS 27 SDK, persists non-demo daily snapshots locally, and keeps the latest BLE heart-rate reading distinct from daily average heart rate. The app remains in demo mode until real data is received from the physical WHOOP.
 
 ## Architecture
 
@@ -73,7 +77,7 @@ On-device storage
 
 ## Device compatibility
 
-The app targets iOS 16+. The WHOOP 5.0/MG service UUID and frame envelope are based on community protocol documentation. Actual discovery, pairing, characteristics, data availability and historical sync must be tested with the user's physical device and firmware 50.41.1.0. No claim of end-to-end strap compatibility is made at this milestone.
+The app targets iOS 16+ and the CI iOS build uses the Xcode 27 toolchain / iOS 27 SDK. The generated Info.plist includes `UILaunchScreen` so modern iPhone displays use the full device canvas. The WHOOP 5.0/MG service UUID and frame envelope are based on community protocol documentation. Actual discovery, pairing, characteristics, data availability and historical sync must be tested with the user's physical device and firmware 50.41.1.0. No claim of end-to-end strap compatibility is made at this milestone.
 
 ## Privacy
 
