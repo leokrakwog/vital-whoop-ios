@@ -24,3 +24,6 @@ VITAL.xcodeproj/
 daily-snapshots*.json
 *.blecapture
 *.rawcapture
+
+# Editor and local working copies
+*.bak

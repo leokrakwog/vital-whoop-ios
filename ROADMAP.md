@@ -3,35 +3,32 @@
 ## Milestone 0 — foundation
 - [x] SwiftUI app shell and five primary tabs.
 - [x] Demo fixtures visibly marked as demo-only.
-- [x] Pure Swift core package.
-- [x] Basic RMSSD implementation with physiological interval bounds.
-- [x] Provisional personal-baseline readiness composite with abstention when data are insufficient.
-- [x] Edwards-style zone-weighted training-load calculator (not WHOOP Strain).
-- [x] WHOOP 5.0/MG frame envelope decoder with CRC16-Modbus and CRC32 validation.
-- [x] BLE fragment reassembler.
-- [x] Bluetooth SIG Heart Rate Measurement (2A37) parser for HR and RR intervals.
-- [x] BLE discovery/connection layer, read-only enumeration of the custom WHOOP GATT service and subscription attempts for standard HR and Battery characteristics (hardware validation pending).
-- [x] SQLite storage with schema migrations, daily snapshots, decoded samples and original BLE frames.
-- [x] One-time migration from the prototype JSON snapshot file with a retained backup.
-- [x] Atomic persistence batches for snapshots, scalar samples and raw frames.
-- [x] Isolated deterministic HR/RR simulator; simulated data rejected by the real-data repository.
-- [x] 26 automated core tests passing on the available Swift 6.2 Linux toolchain.
+- [x] Pure Swift core package and SQLite storage.
+- [x] RMSSD, provisional baseline readiness and Edwards-style training-load calculations.
+- [x] WHOOP 5.0/MG frame-envelope decoder with CRC16-Modbus and CRC32 validation.
+- [x] BLE fragment reassembler with header validation and strict frame-length checks.
+- [x] Per-notification-channel reassembly pipeline in the platform-independent core.
+- [x] Bluetooth SIG Heart Rate Measurement parser for HR and RR intervals.
+- [x] Atomic persistence batches, legacy JSON migration and isolated HR/RR simulator.
 - [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS.
 
 ## Milestone 1 — actual strap acquisition
-- [ ] Verify on the physical WHOOP that connection and standard Heart Rate/Battery subscriptions work on firmware 50.41.1.0.
-- [ ] Complete the BLE connection state machine, automatic reconnect policy and explicit disconnect recovery. Timeout handling is present from 0.2.2.
-- [ ] Capture sanitized protocol fixtures from the user's own device for reproducible tests.
-- [ ] Verify custom 5.0 notifications, packet sequencing and notification fragment boundaries.
-- [ ] Confirm firmware 50.41.1.0 compatibility on hardware.
-- [ ] Add a service-discovery timeout and a cautious scan strategy after observing real advertisement behavior.
+- [x] Broad BLE discovery fallback; likely WHOOP devices are ranked first.
+- [x] Bounded automatic reconnect after the user explicitly selects a peripheral.
+- [x] Restore the selected peripheral after Bluetooth becomes available; explicit disconnect disables retries.
+- [x] Connection and GATT service-discovery timeouts with explicit status reporting.
+- [x] Discover the WHOOP 5 custom service and subscribe passively to its four documented notification channels when exposed.
+- [x] Preserve original custom-channel notification payloads locally before parsing.
+- [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on firmware 50.41.1.0.
+- [ ] Capture sanitized protocol fixtures from the user's own device.
+- [ ] Confirm notification sequence and fragment boundaries on firmware 50.41.1.0.
 
 ## Milestone 2 — historical data pipeline
-- [ ] Implement schema-driven type/sequence-specific record decoder.
-- [ ] Decode one record family at a time and add fixture tests for every supported version.
-- [ ] Add crash-safe offload cursors and duplicate protection using `device_sync_state`.
-- [x] Store raw standard HR notifications and decoded HR/RR samples separately.
-- [ ] Extend raw-frame capture to validated WHOOP custom-service notifications after subscription behavior is verified.
+- [x] Validate the WHOOP 5 envelope and CRC16/CRC32; preserve raw fragments before interpretation.
+- [x] Keep fragment buffers independent per GATT notification channel.
+- [ ] Implement schema-driven type/sequence-specific record decoding using verified fixtures for the target firmware.
+- [ ] Decode historical record families with fixture tests for every supported version.
+- [ ] Add crash-safe offload cursors and duplicate protection using device_sync_state.
 - [ ] Define retention, export and backup policies for raw captures.
 
 ## Milestone 3 — validated analytics
@@ -52,4 +49,4 @@
 
 ## Release gate
 
-VITAL must not display a metric as real unless it is derived from real input data with an identifiable method. A metric without adequate signal quality or baseline must display “insufficient data” instead of a score. The app is for personal wellness exploration, not medical diagnosis.
+VITAL must not display a metric as real unless it is derived from real input data with an identifiable method. A metric without adequate signal quality or baseline must display insufficient data instead of a score. The app is for personal wellness exploration, not medical diagnosis.

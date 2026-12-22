@@ -67,3 +67,14 @@ Repository: https://github.com/OpenStrap/edge
 - Apollo analytics docs: https://github.com/mitchellfgibson/apollo-hacked/blob/main/docs/ANALYTICS.md
 - OpenStrap analytics algorithm index: https://github.com/OpenStrap/analytics/blob/main/ALGORITHMS.md
 - OpenStrap Edge: https://github.com/OpenStrap/edge
+
+
+## WHOOP 5.0 GATT receive-only implementation — 2026-12-22
+
+The current WHOOP 5/MG profile reference lists custom service fd4b0001-cce1-4033-93ce-002d5875f58a, separate command-write characteristic fd4b0002, and four notification channels fd4b0003, fd4b0004, fd4b0005 and fd4b0007.
+
+VITAL now performs broad BLE discovery, ranks service/name matches, subscribes only to exposed notify/indicate channels, keeps fragment buffers separate per channel, and archives original notification payloads in SQLite before attempting envelope parsing. It never writes to the command characteristic and does not send the client hello or other proprietary commands.
+
+Firmware boundary: the upstream profile page reviewed for this change identifies firmware 50.42.1.0 as its default evidence boundary. The target strap reported for VITAL is firmware 50.41.1.0. UUID discovery and envelope parsing are passive interoperability scaffolding, not proof that every channel, pairing requirement or record layout is compatible with 50.41.1.0. No type-47 historical field offsets or physiological interpretation are enabled by this change.
+
+Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_WHOOP5.md

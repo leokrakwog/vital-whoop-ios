@@ -1,41 +1,39 @@
 # Changelog
 
+## 0.4.0 (build 6)
+
+- Broad BLE discovery fallback; WHOOP service/name matches are ranked first.
+- Bounded automatic reconnect after an explicitly selected peripheral disconnects; explicit disconnect clears the saved target.
+- Restores the selected peripheral after Bluetooth becomes available and adds a GATT service-discovery timeout.
+- Adds a read-only WHOOP 5.0 GATT profile with four documented notification-channel UUIDs. The separate command characteristic is never written.
+- Subscribes only to notification/indication characteristics exposed by the peripheral.
+- Reassembles WHOOP 5 frames independently per notification channel and rejects trailing bytes in strict frame decoding.
+- Archives original custom-channel notification payloads in SQLite before interpretation.
+- Adds tests for channel isolation, GATT UUID classification and strict frame-length validation.
+- Updates Device diagnostics and CI workflow (macOS 15 Intel, Node 24 actions and cancellation of obsolete runs).
+
 ## 0.3.0 (build 5)
 
-- Replaces JSON snapshot persistence with a versioned SQLite database (`vital.sqlite`).
+- Replaces JSON snapshot persistence with a versioned SQLite database.
 - Adds schema migrations for daily snapshots, physiological samples, raw BLE frames and device sync state.
-- Automatically imports the previous `daily-snapshots.json` file once and keeps a `.migrated` backup.
-- Stores HR and RR observations as timestamped samples, preserving origin, quality, device ID, sequence and source-frame linkage.
-- Stores original standard Heart Rate Measurement BLE payloads as raw frames, with sample/frame commits grouped in one SQLite transaction.
+- Automatically imports the previous daily-snapshots.json file once and keeps a migrated backup.
+- Stores timestamped HR/RR observations with origin, quality, device ID, sequence and source-frame linkage.
+- Stores standard Heart Rate Measurement payloads as raw frames, with atomic batch writes.
 - Adds bounded read APIs for historical samples and raw frames.
-- Adds an isolated deterministic HR/RR simulator in the Device screen; simulated values are explicitly marked and rejected by the real-data repository.
-- Adds BLE notification event handoff from CoreBluetooth to the local ingestion pipeline.
-- Adds database migration, raw-frame round-trip and simulator-isolation tests.
+- Adds an isolated deterministic HR/RR simulator; simulated values are excluded from real-data persistence.
 
 ## 0.2.2 (build 4)
 
-- Coalesces frequent BLE heart-rate updates into a bounded local-save batch (up to one snapshot write every 5 seconds while streaming).
-- Flushes any pending snapshot when the app leaves the active scene state.
-- Adds a 20-second BLE scan timeout and a 15-second connection timeout with explicit status messages.
-- Pins the expected XcodeGen version in GitHub Actions to make project generation reproducible.
-- Updates project metadata and documentation to version 0.2.2.
+- Coalesces frequent BLE heart-rate updates and flushes pending snapshots when the app leaves the active scene.
+- Adds BLE scan and connection timeouts.
 
 ## 0.2.1 (build 3)
 
-- Live readings no longer write HRV; RMSSD no longer pairs non-adjacent beats.
-- With stored history and no record today, demo values are no longer shown beside real data.
-- Serialized snapshot writes; readings without sensor contact are ignored.
-- BLE scanner owned by the app, not the Device tab.
-- Reassembler validates the header CRC before trusting the length.
-- Missing sleep shows a dash instead of 0%. Portrait only.
+- Adds data-origin safeguards, RMSSD adjacency correction, serialized persistence and sensor-contact validation.
+- BLE scanner is owned by the app, not the Device tab.
 
 ## 0.2.0 (build 2)
 
-- Added the generated `UILaunchScreen` Info.plist entry to remove legacy letterboxed rendering on modern iPhones.
-- Updated the GitHub Actions iOS build runner to `xcode-27`, matching the iOS 27.3 device environment.
-- Made the Today readiness panel more resilient to narrow phone widths.
-- Prevented long metric labels such as “Respirazione” from wrapping awkwardly in the metric grid.
-- Added a separate latest-heart-rate field so live BLE readings are not mislabeled as daily averages.
-- Connected received HR/RR notifications to the local daily snapshot repository; demo fixtures are excluded from real-data storage.
+- Adds launch-screen metadata, responsive dashboard improvements and initial live-HR persistence.
 
 The WHOOP BLE implementation remains read-only and requires validation with the physical WHOOP 5.0.

@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: vital-ios-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -14,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run VITALCore tests
         run: swift test --package-path VITALCore
 
@@ -23,7 +27,7 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Show Xcode, SDKs and runner architecture
         run: |
           uname -m
@@ -37,7 +41,7 @@ jobs:
           xcodegen --version
       - name: Build and package unsigned IPA
         run: bash scripts/build_unsigned_ipa.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: VITAL-unsigned-IPA
           path: VITAL-unsigned.ipa
