@@ -7,7 +7,7 @@
 - Integrates type-49 notifications into the iOS receive path. A chunk is persisted only after END; records outside an active session continue through passive persistence.
 - Keeps END payload bytes opaque: no timestamp, trim cursor or ACK token is inferred from unvalidated offsets. No command, history request, ACK or cursor advancement is sent or performed.
 - Adds tests for metadata classification, CRC/type rejection, chunk boundaries, multiple chunks, incomplete sessions and capacity overflow.
-- Inspects the exact uploaded 50.41.1.0 firmware image and records its SHA-256 and embedded build metadata; binary strings confirm a historical-transfer state machine and command handlers, but do not alone prove packet offsets or ACK semantics.
+- Inspects the uploaded Maverick firmware image (SHA-256 `1eddf82b2f97d28cad36baf494eae250130e2bd0fe54a538fca68593f8ff0c04`). Embedded metadata reports `50.41.x.x` and build time `2026-07-29T18:10:29`; the image contains history-transfer, phone-response, retry, flash-trim and wrap-state strings. The filename labels it 50.41.1.0, but the masked embedded version does not independently confirm that patch. See `docs/WHOOP_50_41_1_0_FIRMWARE_ANALYSIS.md`.
 
 
 ## 0.14.0 (build 18)
