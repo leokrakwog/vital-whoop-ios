@@ -2,12 +2,12 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.10.0 (build 13)
+## Current milestone — 0.11.0 (build 14)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
 - Platform-pure Swift core package with SQLite-backed local storage.
-- RMSSD calculation with basic physiological interval bounds. Ectopic-beat correction and full signal-quality filtering remain future work.
+- Five-minute RR time-domain analysis: RMSSD, SDNN, pNN20, pNN50, mean/median RR and CVNN, with explicit sample, continuity and quality gates. Ectopic-beat correction and full signal-quality classification remain future work.
 - Provisional personal-baseline readiness composite. It is not WHOOP Recovery and is not clinically validated.
 - Rolling 28-day personal baseline builder, requiring at least seven valid daily observations per metric.
 - Edwards-style zone-weighted training-load calculator. It is not mapped to WHOOP's 0–21 Strain scale.
@@ -23,6 +23,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - No client hello, proprietary command sequence or historical offload is enabled. The realtime type-40 decoder is implemented with synthetic tests but requires physical validation on firmware 50.41.1.0.
 - Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads and device sync state.
 - Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.
+- Five-minute time-domain PRV analysis over one device's accepted RR stream; metrics are shown separately from readiness and clearly labelled as PPG-derived PRV rather than ECG-HRV.
 - Portable JSON archive export and restore for persistent snapshots, physiological samples and raw BLE payloads, with iOS share/save/file-import actions. Imports deduplicate by day key and record UUID, preserving existing local data.
 - Edwards-style cardiovascular load calculated from real HR samples only when a minute has at least 45 seconds of accepted coverage and no gap longer than five seconds.
 - User-configurable maximum heart rate; no age-based formula is assumed. The Edwards result is separate from WHOOP Strain.
@@ -42,6 +43,10 @@ This validates platform-independent models, calculations, protocol-envelope chec
 GitHub Actions runs core tests on Ubuntu and builds an unsigned iOS IPA on a macOS 15 Intel runner (the successful CI build used Xcode 16.4). XcodeGen is installed by the workflow when missing. Obsolete runs for the same branch are cancelled to avoid a queue of redundant builds.
 
 Download the VITAL-unsigned-IPA artifact from a successful workflow run. The artifact is unsigned and cannot be installed on the iPhone as-is. Signing with a free Apple ID through Sideloadly is a separate step; free signing normally expires after seven days. A green core test job does not replace the Xcode build, and a successful Xcode build does not prove BLE compatibility with the physical WHOOP.
+
+## Release 0.11.0
+
+This milestone adds a quality-gated five-minute RR time-domain analyzer (RMSSD, SDNN, pNN20, pNN50, mean/median RR and CVNN) and exposes it on Trends. It does not yet correct ectopic beats, calculate nightly HRV or feed Recovery/Readiness. Measurements are labelled as PPG-derived PRV and require physical WHOOP 5.0 validation.
 
 ## Release 0.10.0
 
@@ -69,6 +74,7 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
+- 0.11.0 (build 14): quality-gated five-minute RR time-domain metrics and Trends presentation; PPG-derived PRV kept separate from readiness.
 - 0.10.0 (build 13): read-only Device Information Service model, hardware, manufacturer and firmware display; serial is not collected.
 - 0.9.0 (build 12): realtime packet-40 HR/RR decoder and sample ingestion with distinct strap and receive timestamps.
 - 0.8.1 (build 11): tightened WHOOP 5/MG identification for the RR unit profile and corrected RR parser test fixtures.
