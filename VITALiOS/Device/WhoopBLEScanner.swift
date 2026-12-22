@@ -535,17 +535,6 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
-                if characteristic.properties.contains(.notify) {
-                    peripheral.setNotifyValue(true, for: characteristic)
-                }
-            } else if characteristic.uuid == Self.batteryLevelUUID,
-                      characteristic.properties.contains(.read) {
-                peripheral.readValue(for: characteristic)
-            }
-        }
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard connectedPeripheral?.identifier == peripheral.identifier else { return }
         let uuid = characteristic.uuid.uuidString.lowercased()
 
