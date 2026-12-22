@@ -406,7 +406,7 @@ final class AppModel: ObservableObject {
                 .filter { $0.origin.isPersistableUserData }
 
             let archive = VITALDataArchive(
-                appVersion: "0.11.0 (build 14)",
+                appVersion: "0.11.0 (build 15)",
                 snapshots: snapshots,
                 samples: samples,
                 rawFrames: frames
