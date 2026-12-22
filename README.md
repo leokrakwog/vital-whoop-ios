@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.11.0 (build 14)
+## Current milestone — 0.11.0 (build 15)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -48,6 +48,10 @@ Download the VITAL-unsigned-IPA artifact from a successful workflow run. The art
 
 This milestone adds a quality-gated five-minute RR time-domain analyzer (RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR) and exposes it on Trends. It does not yet correct ectopic beats, calculate nightly HRV or feed Recovery/Readiness. Measurements are labelled as PPG-derived PRV and require physical WHOOP 5.0 validation.
 
+## Release 0.10.1
+
+This maintenance milestone fixes asynchronous Device Information Service reads: CoreBluetooth discovery schedules the reads, and manufacturer/model/hardware/firmware strings are parsed only when the value callback returns. The serial number remains unrequested.
+
 ## Release 0.10.0
 
 This milestone reads the standard Device Information Service and displays manufacturer, model, hardware revision and firmware revision. The serial number is not collected. Model/hardware information helps identify the WHOOP 5/MG profile.
@@ -74,7 +78,8 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
-- 0.11.0 (build 14): quality-gated five-minute RR time-domain metrics and Trends presentation; PPG-derived PRV kept separate from readiness.
+- 0.10.1 (build 14): parse Device Information values in the asynchronous CoreBluetooth value callback.
+- 0.11.0 (build 15): quality-gated five-minute RR time-domain metrics and Trends presentation; PPG-derived PRV kept separate from readiness.
 - 0.10.0 (build 13): read-only Device Information Service model, hardware, manufacturer and firmware display; serial is not collected.
 - 0.9.0 (build 12): realtime packet-40 HR/RR decoder and sample ingestion with distinct strap and receive timestamps.
 - 0.8.1 (build 11): tightened WHOOP 5/MG identification for the RR unit profile and corrected RR parser test fixtures.
