@@ -165,6 +165,52 @@ final class Whoop5ProtocolTests: XCTestCase {
         XCTAssertEqual(frame.payload, [0x01])
     }
 
+    func testFrameDecoderRejectsTrailingBytes() {
+        var extended = clientHello
+        extended.append(0x00)
+        XCTAssertThrowsError(try Whoop5FrameDecoder.decode(extended)) { error in
+            XCTAssertEqual(
+                error as? Whoop5FrameError,
+                .trailingBytes(expected: clientHello.count, actual: extended.count)
+            )
+        }
+    }
+
+    func testWhoop5GATTProfileExposesOnlyDocumentedNotificationChannels() {
+        XCTAssertEqual(Whoop5GATTProfile.notificationCharacteristicUUIDs.count, 4)
+        XCTAssertTrue(Whoop5GATTProfile.isNotificationCharacteristic(
+            "FD4B0003-CCE1-4033-93CE-002D5875F58A"
+        ))
+        XCTAssertFalse(Whoop5GATTProfile.isNotificationCharacteristic(
+            Whoop5GATTProfile.commandCharacteristicUUID
+        ))
+    }
+
+    func testNotificationPipelineKeepsChannelsIndependent() {
+        var pipeline = Whoop5NotificationPipeline()
+        let channelA = Whoop5GATTProfile.notificationCharacteristicUUIDs[0]
+        let channelB = Whoop5GATTProfile.notificationCharacteristicUUIDs[1]
+
+        XCTAssertTrue(pipeline.append(
+            Array(clientHello.prefix(5)),
+            characteristicUUID: channelA
+        ).isEmpty)
+
+        let channelBResults = pipeline.append(
+            clientHello,
+            characteristicUUID: channelB
+        )
+        XCTAssertEqual(channelBResults.count, 1)
+        XCTAssertEqual(try? channelBResults[0].get().packetType, 35)
+
+        let channelAResults = pipeline.append(
+            Array(clientHello.dropFirst(5)),
+            characteristicUUID: channelA
+        )
+        XCTAssertEqual(channelAResults.count, 1)
+        XCTAssertEqual(try? channelAResults[0].get().packetType, 35)
+    }
+
     func testRejectsCorruptHeaderChecksum() {
         var corrupted = clientHello
         corrupted[4] ^= 0x01
