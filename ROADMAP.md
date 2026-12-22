@@ -38,6 +38,7 @@
 ## Milestone 3 — validated analytics
 - [x] Edwards-style cardiovascular load wired to accepted real HR observations, with per-minute coverage and continuity gates and a user-supplied maximum HR.
 - [x] Short-term RMSSD analyzer over accepted contiguous RR observations with explicit sample-count and time-gap requirements; kept separate from nightly HRV/readiness.
+- [x] Five-minute RR time-domain metrics (RMSSD, SDNN, pNN20, pNN50, mean/median RR and CVNN) with one-device isolation, coverage and quality gates; PPG-derived PRV remains separate from readiness.
 - [ ] HRV quality and ectopic-beat handling; compare independent implementations.
 - [ ] Personal baselines with minimum sample thresholds and confidence.
 - [ ] HRV analysis windows from contiguous validated RR series.
