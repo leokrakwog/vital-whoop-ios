@@ -17,7 +17,10 @@ struct VITALApp: App {
                         rrIntervalsMilliseconds: event.rrIntervalsMilliseconds,
                         payload: event.rawPayload,
                         deviceID: event.deviceIdentifier,
-                        timestamp: event.timestamp
+                        timestamp: event.timestamp,
+                        receivedAt: event.receivedAt,
+                        serviceUUID: event.serviceUUID,
+                        characteristicUUID: event.characteristicUUID
                     )
                 }
                 .onReceive(scanner.$latestWhoopRawNotification.compactMap { $0 }) { event in

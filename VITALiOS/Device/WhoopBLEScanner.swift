@@ -595,18 +595,48 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         )
 
         let results = notificationPipeline.append(Array(value), characteristicUUID: characteristicUUID)
+        var receivedLiveHeartRate = false
         for result in results {
             switch result {
             case .success(let frame):
                 whoopFramesDecoded += 1
-                latestWhoopFrameSummary = "Canale \(characteristicUUID.suffix(4)) · type \(frame.packetType) · seq \(frame.sequence) · cmd 0x\(String(frame.command, radix: 16, uppercase: true)) · \(frame.payload.count) B"
+                if frame.packetType == 40 {
+                    do {
+                        let measurement = try Whoop5RealtimeHeartRateParser.parse(frame)
+                        guard (25...240).contains(measurement.heartRateBPM) else {
+                            latestWhoopFrameSummary = "Packet 40 ricevuto ma HR fuori dall'intervallo plausibile."
+                            continue
+                        }
+
+                        heartRateBPM = measurement.heartRateBPM
+                        latestRRIntervals = measurement.rrIntervalsMilliseconds
+                        latestHeartRateEvent = HeartRateNotificationEvent(
+                            timestamp: measurement.timestamp,
+                            receivedAt: .now,
+                            deviceIdentifier: peripheral.identifier.uuidString,
+                            heartRateBPM: measurement.heartRateBPM,
+                            rrIntervalsMilliseconds: measurement.rrIntervalsMilliseconds,
+                            rawPayload: Data(frame.rawBytes),
+                            serviceUUID: Whoop5GATTProfile.serviceUUID,
+                            characteristicUUID: characteristicUUID
+                        )
+                        receivedLiveHeartRate = true
+                        latestWhoopFrameSummary = "WHOOP type 40 · HR \(measurement.heartRateBPM) bpm · \(measurement.rrIntervalsMilliseconds.count) RR · timestamp \(measurement.rawTimestampSeconds)"
+                        status = "WHOOP 5: HR/RR proprietari decodificati dal packet 40. Nessun comando inviato."
+                    } catch {
+                        whoopFrameErrors += 1
+                        latestWhoopFrameSummary = "Frame type 40 valido come envelope, ma record HR/RR non decodificabile: \(error)"
+                    }
+                } else {
+                    latestWhoopFrameSummary = "Canale \(characteristicUUID.suffix(4)) · type \(frame.packetType) · seq \(frame.sequence) · cmd 0x\(String(frame.command, radix: 16, uppercase: true)) · \(frame.payload.count) B"
+                }
             case .failure(let frameError):
                 whoopFrameErrors += 1
                 latestWhoopFrameSummary = "Frame non valido su \(characteristicUUID.suffix(4)): \(frameError)"
             }
         }
 
-        if !results.isEmpty {
+        if !results.isEmpty && !receivedLiveHeartRate {
             status = "Notifiche WHOOP ricevute: \(whoopNotificationsReceived) · frame validi: \(whoopFramesDecoded) · errori: \(whoopFrameErrors). Nessun comando inviato."
         }
     }

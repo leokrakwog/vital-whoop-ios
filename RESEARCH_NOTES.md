@@ -92,3 +92,14 @@ VITAL backup imports validate archive type and schema version. SQLite restores s
 
 
 WHOOP unit-profile selection is restricted to devices that advertise or expose the `fd4b0001-...` WHOOP 5/MG service, or whose name explicitly identifies WHOOP 5/MG. A generic name containing only WHOOP is not enough to change RR interpretation.
+
+
+## WHOOP 5 realtime packet type 40 — 2026-12-22
+
+VITAL now has an independent pure-Swift parser for the documented packet-40 layout in reassembled format-1 frames. It reads the Unix-seconds timestamp at absolute offset 10, the adjacent u16 time field at 14 (retained uninterpreted), HR at 16, declared RR count at 17 and RR words from 18. The proprietary packet-40 RR words use 1/1024-second ticks and are converted with integer rounding `(ticks * 1000 + 512) / 1024`; zero words are retained as raw input but omitted from derived RR values. The parser is only called after the WHOOP envelope decoder has verified framing and CRCs.
+
+Valid type-40 measurements now enter the normal local HR/RR sample ingestion path. The original complete frame is stored with its actual WHOOP service and notification-characteristic UUID. The sample timestamp comes from the strap; `receivedAt` records the phone-side reception time. The raw fragmented GATT notifications continue to be preserved independently. Unknown packet types remain opaque. No client hello, command write, session pairing or historical offload is enabled.
+
+Firmware boundary: the packet-40 offsets and RR unit are taken from the community WHOOP 5/MG protocol reference. This parser has synthetic unit tests but has not yet been validated against the user's physical WHOOP 5.0 firmware 50.41.1.0. It is not evidence that packet 40 will be emitted without the proprietary session handshake.
+
+Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md#packet-40-live-hr-and-r-r

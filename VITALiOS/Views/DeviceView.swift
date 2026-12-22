@@ -273,7 +273,7 @@ struct DeviceView: View {
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali di notifica WHOOP 5.0 quando esposti dal dispositivo. I frame vengono ricomposti e validati a livello di envelope, mentre i payload grezzi sono conservati in SQLite. Non viene inviato il client hello né alcun comando proprietario: pairing/sessione applicativa, decodifica dei record storici e backfill restano da verificare su firmware 50.41.1.0.")
+                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali di notifica WHOOP 5.0 quando esposti dal dispositivo. Ricompone i frame, decodifica il packet realtime type 40 e archivia frammenti, frame completi e campioni in SQLite. Non invia il client hello né comandi proprietari: la consegna live, la sessione applicativa e la compatibilità con firmware 50.41.1.0 vanno ancora verificate sul bracciale; lo storico type 47 e il backfill non sono ancora implementati.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }

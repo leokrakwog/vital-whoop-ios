@@ -236,6 +236,93 @@ final class Whoop5ProtocolTests: XCTestCase {
     }
 }
 
+final class Whoop5RealtimeHeartRateParserTests: XCTestCase {
+    private func makeType40Frame(
+        timestamp: UInt32 = 1_700_000_000,
+        subsecond: UInt16 = 123,
+        heartRate: UInt8 = 72,
+        declaredRRCount: UInt8? = nil,
+        rrWords: [UInt16]
+    ) throws -> Whoop5Frame {
+        let count = declaredRRCount ?? UInt8(rrWords.count)
+        var inner: [UInt8] = [40, 7]
+        inner.append(contentsOf: [
+            UInt8(timestamp & 0xFF),
+            UInt8((timestamp >> 8) & 0xFF),
+            UInt8((timestamp >> 16) & 0xFF),
+            UInt8((timestamp >> 24) & 0xFF),
+            UInt8(subsecond & 0xFF),
+            UInt8(subsecond >> 8),
+            heartRate,
+            count
+        ])
+        for word in rrWords {
+            inner.append(UInt8(word & 0xFF))
+            inner.append(UInt8(word >> 8))
+        }
+
+        let declaredLength = inner.count + 4
+        var bytes: [UInt8] = [
+            0xAA, 0x01,
+            UInt8(declaredLength & 0xFF),
+            UInt8((declaredLength >> 8) & 0xFF),
+            0x00, 0x00, 0x00, 0x00
+        ]
+        let headerCRC = Whoop5FrameDecoder.crc16Modbus(Array(bytes[0..<6]))
+        bytes[6] = UInt8(headerCRC & 0xFF)
+        bytes[7] = UInt8(headerCRC >> 8)
+        bytes.append(contentsOf: inner)
+        let bodyCRC = Whoop5FrameDecoder.crc32(inner)
+        bytes.append(contentsOf: [
+            UInt8(bodyCRC & 0xFF),
+            UInt8((bodyCRC >> 8) & 0xFF),
+            UInt8((bodyCRC >> 16) & 0xFF),
+            UInt8((bodyCRC >> 24) & 0xFF)
+        ])
+        return try Whoop5FrameDecoder.decode(bytes)
+    }
+
+    func testParsesTimestampHeartRateAndRRTicksUsingSIGUnits() throws {
+        let frame = try makeType40Frame(rrWords: [1_024, 800])
+        let result = try Whoop5RealtimeHeartRateParser.parse(frame)
+
+        XCTAssertEqual(result.rawTimestampSeconds, 1_700_000_000)
+        XCTAssertEqual(result.timestamp.timeIntervalSince1970, 1_700_000_000, accuracy: 0.001)
+        XCTAssertEqual(result.deviceSubsecondField, 123)
+        XCTAssertEqual(result.heartRateBPM, 72)
+        XCTAssertEqual(result.rrRawWords, [1_024, 800])
+        XCTAssertEqual(result.rrIntervalsMilliseconds, [1_000, 781])
+    }
+
+    func testOmitsZeroRRWordsButPreservesRawWords() throws {
+        let frame = try makeType40Frame(rrWords: [0, 1_024])
+        let result = try Whoop5RealtimeHeartRateParser.parse(frame)
+
+        XCTAssertEqual(result.rrRawWords, [0, 1_024])
+        XCTAssertEqual(result.rrIntervalsMilliseconds, [1_000])
+    }
+
+    func testRejectsWrongPacketType() throws {
+        let frame = try Whoop5FrameDecoder.decode([
+            0xAA, 0x01, 0x08, 0x00, 0x00, 0x01, 0xE6, 0x71,
+            0x23, 0x01, 0x91, 0x01, 0x36, 0x3E, 0x5C, 0x8D
+        ])
+        XCTAssertThrowsError(try Whoop5RealtimeHeartRateParser.parse(frame)) { error in
+            XCTAssertEqual(error as? Whoop5RealtimeHeartRateError, .unsupportedPacketType(35))
+        }
+    }
+
+    func testRejectsRRCountBeyondCompleteWordsBeforeCRC() throws {
+        let frame = try makeType40Frame(declaredRRCount: 2, rrWords: [1_024])
+        XCTAssertThrowsError(try Whoop5RealtimeHeartRateParser.parse(frame)) { error in
+            XCTAssertEqual(
+                error as? Whoop5RealtimeHeartRateError,
+                .truncatedRRData(expectedWords: 2, availableWords: 1)
+            )
+        }
+    }
+}
+
 final class StandardHeartRateParserTests: XCTestCase {
     func testParsesHeartRateAndRRIntervals() throws {
         let result = try StandardHeartRateParser.parse([0x10, 0x48, 0x00, 0x04, 0xC0, 0x03])

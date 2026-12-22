@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0 (build 12)
+
+- Adds a pure Swift decoder for WHOOP 5/MG realtime packet type 40: Unix timestamp, heart rate, declared R-R count and 1/1024-second RR words.
+- Routes valid type-40 HR/RR measurements into the same local sample pipeline as standard HR notifications, retaining the actual proprietary service and notification-channel UUIDs.
+- Stores sample timestamps from the strap separately from phone-side raw-frame receive timestamps.
+- Preserves the complete CRC-validated type-40 frame for traceability and keeps original GATT notification fragments in the raw archive.
+- Adds tests for timestamp/HR/RR decoding, zero RR words, wrong packet types and truncated RR payloads.
+- Does not send a client hello, write proprietary commands or start historical offload.
+
+
 ## 0.8.1 (build 11)
 
 - Corrects two test fixture byte arrays for the standard Heart Rate Measurement RR parser; no parser behavior change.

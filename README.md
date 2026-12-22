@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.8.1 (build 11)
+## Current milestone — 0.9.0 (build 12)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -18,7 +18,8 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.
 - Passive subscriptions to the four documented WHOOP 5.0 notification channels when exposed by the peripheral. The separate command characteristic is never written.
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
-- No client hello, proprietary command sequence, historical offload or record-specific physiological decoder is enabled yet.
+- WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.
+- No client hello, proprietary command sequence or historical offload is enabled. The realtime type-40 decoder is implemented with synthetic tests but requires physical validation on firmware 50.41.1.0.
 - Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads and device sync state.
 - Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.
 - Portable JSON archive export and restore for persistent snapshots, physiological samples and raw BLE payloads, with iOS share/save/file-import actions. Imports deduplicate by day key and record UUID, preserving existing local data.
@@ -41,6 +42,10 @@ GitHub Actions runs core tests on Ubuntu and builds an unsigned iOS IPA on a mac
 
 Download the VITAL-unsigned-IPA artifact from a successful workflow run. The artifact is unsigned and cannot be installed on the iPhone as-is. Signing with a free Apple ID through Sideloadly is a separate step; free signing normally expires after seven days. A green core test job does not replace the Xcode build, and a successful Xcode build does not prove BLE compatibility with the physical WHOOP.
 
+## Release 0.9.0
+
+This milestone decodes WHOOP 5 realtime packet type 40 (HR/RR) and routes validated measurements into the local sample store. It keeps proprietary packet-40 RR ticks separate from the non-SIG millisecond convention observed on standard 0x2A37. Original custom-channel fragments and complete frames are preserved. No proprietary command or session handshake is sent.
+
 ## Release 0.8.0
 
 This milestone adds a non-destructive JSON backup/restore flow, isolates derived analyses by device, and applies the documented WHOOP 5.0 RR millisecond convention only to identified WHOOP 5 devices on the standard 0x2A37 characteristic. Generic BLE devices continue to use Bluetooth SIG RR ticks.
@@ -59,6 +64,7 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
+- 0.9.0 (build 12): realtime packet-40 HR/RR decoder and sample ingestion with distinct strap and receive timestamps.
 - 0.8.1 (build 11): tightened WHOOP 5/MG identification for the RR unit profile and corrected RR parser test fixtures.
 - 0.8.0 (build 10): WHOOP 5 RR unit correction, multi-device analytical isolation, validated JSON archive restore and non-destructive SQLite deduplication.
 - 0.6.0 (build 8): quality-gated Edwards cardiovascular load from real HR minutes and a user-configured maximum HR.

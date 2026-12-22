@@ -73,15 +73,18 @@ final class AppModel: ObservableObject {
         rrIntervalsMilliseconds: [Double],
         payload: Data,
         deviceID: String,
-        timestamp: Date = .now
+        timestamp: Date = .now,
+        receivedAt: Date = .now,
+        serviceUUID: String = "180D",
+        characteristicUUID: String = "2A37"
     ) {
         guard (25...240).contains(heartRateBPM) else { return }
 
         let frame = RawBLEFrame(
-            receivedAt: timestamp,
+            receivedAt: receivedAt,
             deviceID: deviceID,
-            serviceUUID: "180D",
-            characteristicUUID: "2A37",
+            serviceUUID: serviceUUID,
+            characteristicUUID: characteristicUUID,
             payload: payload,
             origin: .whoop
         )
@@ -393,7 +396,7 @@ final class AppModel: ObservableObject {
                 .filter { $0.origin.isPersistableUserData }
 
             let archive = VITALDataArchive(
-                appVersion: "0.8.0 (build 10)",
+                appVersion: "0.9.0 (build 12)",
                 snapshots: snapshots,
                 samples: samples,
                 rawFrames: frames
