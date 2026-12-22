@@ -57,6 +57,50 @@ struct TrendsView: View {
                             .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
+                        SectionHeading(
+                            title: "HRV · time domain (5 min)",
+                            subtitle: "Statistiche sui soli intervalli RR accettati · finestra di 5 minuti"
+                        )
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                            timeDomainMetric(
+                                title: "RMSSD",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.rmssdMilliseconds) } ?? "—",
+                                unit: "ms"
+                            )
+                            timeDomainMetric(
+                                title: "SDNN",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.sdnnMilliseconds) } ?? "—",
+                                unit: "ms"
+                            )
+                            timeDomainMetric(
+                                title: "pNN20",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.pNN20Percent) } ?? "—",
+                                unit: "%"
+                            )
+                            timeDomainMetric(
+                                title: "pNN50",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.pNN50Percent) } ?? "—",
+                                unit: "%"
+                            )
+                            timeDomainMetric(
+                                title: "RR medio",
+                                value: model.fiveMinuteHRV.map { String(format: "%.0f", $0.meanNNMilliseconds) } ?? "—",
+                                unit: "ms"
+                            )
+                            timeDomainMetric(
+                                title: "CVNN",
+                                value: model.fiveMinuteHRV.map { String(format: "%.2f", $0.coefficientOfVariationPercent) } ?? "—",
+                                unit: "%"
+                            )
+                        }
+                        Text(model.fiveMinuteHRVStatus)
+                            .font(.system(size: 11))
+                            .foregroundStyle(VITALTheme.muted)
+                        Text("PRV da intervalli periferici PPG, non HRV derivata da ECG. Non è ancora applicata la correzione degli ectopici; questa analisi non alimenta Recovery o Readiness e richiede validazione sul WHOOP 5.0 reale.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
+                    }
+                    Panel {
                         SectionHeading(title: "Baseline personale")
                         Text("VITAL userà una finestra mobile (inizialmente 28 giorni), con requisiti minimi di campionamento e indicazione esplicita della confidenza. Durante la calibrazione eviteremo di mostrare conclusioni troppo sicure.")
                             .font(.system(size: 13)).foregroundStyle(VITALTheme.muted)
@@ -65,5 +109,21 @@ struct TrendsView: View {
                 .padding(18)
             }
         }
+    }
+
+    private func timeDomainMetric(title: String, value: String, unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(VITALTheme.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                Text(unit)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(VITALTheme.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
