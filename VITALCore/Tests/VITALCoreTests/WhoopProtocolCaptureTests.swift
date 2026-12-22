@@ -88,13 +88,14 @@ final class WhoopProtocolCaptureTests: XCTestCase {
     func testCaptureArchiveOmitsPeripheralIdentifierAndRealtimeSamples() throws {
         let frame = makeFrame(type: 49, sequence: 1, command: 1)
         let result = WhoopProtocolCaptureBuilder.build(
-            rawNotifications: [notification(frame, at: 1)],
+            rawNotifications: [notification(frame, at: 1, deviceID: "private-peripheral-id")],
             deviceID: "private-peripheral-id",
             modelNumber: "WHOOP 5.0",
             hardwareRevision: "WG50",
             firmwareRevision: "50.41.1.0",
             appVersion: "0.15.3 (build 22)"
         )
+        XCTAssertEqual(result.archive.frames.count, 1)
         let json = String(decoding: try result.archive.jsonData(), as: UTF8.self)
         XCTAssertFalse(json.contains("private-peripheral-id"))
         XCTAssertFalse(json.contains("physiologicalSamples"))
