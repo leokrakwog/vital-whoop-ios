@@ -32,6 +32,7 @@
 - [ ] Define retention, export and backup policies for raw captures.
 
 ## Milestone 3 — validated analytics
+- [x] Edwards-style cardiovascular load wired to accepted real HR observations, with per-minute coverage and continuity gates and a user-supplied maximum HR.
 - [x] Short-term RMSSD analyzer over accepted contiguous RR observations with explicit sample-count and time-gap requirements; kept separate from nightly HRV/readiness.
 - [ ] HRV quality and ectopic-beat handling; compare independent implementations.
 - [ ] Personal baselines with minimum sample thresholds and confidence.

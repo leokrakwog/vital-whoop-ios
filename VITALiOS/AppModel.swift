@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var storedRawFrameCount = 0
     @Published private(set) var shortTermHRV: HRVWindowResult?
     @Published private(set) var shortTermHRVStatus = "In attesa di almeno 30 intervalli RR validi."
+    @Published private(set) var trainingLoadAnalysis: TrainingLoadAnalysis?
+    @Published private(set) var trainingLoadStatus = "Imposta la FC massima per analizzare i dati HR reali."
     @Published private(set) var isPreparingExport = false
     @Published private(set) var exportStatus = "Nessun archivio esportato."
     @Published private(set) var dataExportURL: URL?
@@ -285,6 +287,42 @@ final class AppModel: ObservableObject {
             pendingSamples.insert(contentsOf: samples, at: 0)
             pendingRawFrames.insert(contentsOf: frames, at: 0)
             storageStatus = "Errore salvataggio SQLite: \(error.localizedDescription) · dati mantenuti in coda."
+        }
+    }
+
+    func refreshTrainingLoad(maximumHeartRateBPM: Int) async {
+        guard (100...240).contains(maximumHeartRateBPM) else {
+            trainingLoadAnalysis = nil
+            trainingLoadStatus = "Inserisci una FC massima personale compresa tra 100 e 240 bpm."
+            return
+        }
+        guard let repository else {
+            trainingLoadAnalysis = nil
+            trainingLoadStatus = "Database locale non disponibile."
+            return
+        }
+
+        do {
+            let now = Date.now
+            let start = Calendar.current.startOfDay(for: now)
+            let samples = try await repository.samples(
+                kind: .heartRateBPM,
+                from: start,
+                to: now,
+                origin: .whoop
+            )
+            trainingLoadAnalysis = TrainingLoadAnalyzer.analyze(
+                samples: samples,
+                maximumHeartRateBPM: Double(maximumHeartRateBPM)
+            )
+            if let result = trainingLoadAnalysis {
+                trainingLoadStatus = "\(result.observedMinutes) minuti completi · \(result.samplesUsed) campioni HR validi · metodo Edwards."
+            } else {
+                trainingLoadStatus = "Dati HR insufficienti: servono minuti con almeno 45 secondi di campionamento e nessuna interruzione superiore a 5 secondi."
+            }
+        } catch {
+            trainingLoadAnalysis = nil
+            trainingLoadStatus = "Errore durante l'analisi del carico: \(error.localizedDescription)"
         }
     }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (build 8)
+
+- Adds a quality-gated Edwards cardiovascular-load analyzer over real HR samples.
+- Includes only minute buckets with at least 45 seconds of accepted coverage and no sample gap above five seconds; partial minutes are not interpolated.
+- Adds a locally persisted maximum-heart-rate setting and wires the derived load into the Load screen.
+- Keeps this independent score separate from WHOOP Strain and excludes demo/simulated observations.
+- Adds tests for complete-minute load, sparse/gapped minutes, data provenance and maximum-HR validation.
+
+
 ## 0.5.0 (build 7)
 
 - Adds a conservative rolling short-term RMSSD analyzer over accepted RR intervals, with adjacency breaks for rejected beats, device isolation, time-gap checks and a minimum 30-interval threshold. This result is not used as nightly HRV or readiness.

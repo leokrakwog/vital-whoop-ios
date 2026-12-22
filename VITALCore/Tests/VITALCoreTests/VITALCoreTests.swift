@@ -419,6 +419,98 @@ final class VITALDataArchiveTests: XCTestCase {
     }
 }
 
+final class TrainingLoadAnalyzerTests: XCTestCase {
+    func testCalculatesEdwardsLoadFromTwoFullyObservedMinutes() {
+        let start = Date(timeIntervalSince1970: 1_700_000_040)
+        let samples = (0..<120).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .heartRateBPM,
+                value: 150,
+                unit: "bpm",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        }
+
+        let result = TrainingLoadAnalyzer.analyze(samples: samples, maximumHeartRateBPM: 200)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.edwardsPoints ?? 0, 6, accuracy: 0.001)
+        XCTAssertEqual(result?.observedMinutes, 2)
+        XCTAssertEqual(result?.samplesUsed, 120)
+    }
+
+    func testRejectsPartiallyObservedMinuteInsteadOfGuessingLoad() {
+        let start = Date(timeIntervalSince1970: 1_700_000_040)
+        let samples = (0..<30).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .heartRateBPM,
+                value: 150,
+                unit: "bpm",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        }
+
+        XCTAssertNil(TrainingLoadAnalyzer.analyze(samples: samples, maximumHeartRateBPM: 200))
+    }
+
+    func testRejectsMinuteWithLongObservationGap() {
+        let start = Date(timeIntervalSince1970: 1_700_000_040)
+        let samples = (0..<60).map { index in
+            let offset = index < 20 ? Double(index) : Double(index + 10)
+            return PhysiologicalSample(
+                timestamp: start.addingTimeInterval(offset),
+                kind: .heartRateBPM,
+                value: 150,
+                unit: "bpm",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        }
+
+        XCTAssertNil(TrainingLoadAnalyzer.analyze(samples: samples, maximumHeartRateBPM: 200))
+    }
+
+    func testRejectsDemoAndSimulatedHeartRateSamples() {
+        let start = Date(timeIntervalSince1970: 1_700_000_040)
+        let samples = (0..<60).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .heartRateBPM,
+                value: 150,
+                unit: "bpm",
+                origin: index.isMultiple(of: 2) ? .demo : .simulated,
+                quality: .simulated,
+                deviceID: "simulator"
+            )
+        }
+
+        XCTAssertNil(TrainingLoadAnalyzer.analyze(samples: samples, maximumHeartRateBPM: 200))
+    }
+
+    func testRejectsUnreasonableMaximumHeartRate() {
+        let start = Date(timeIntervalSince1970: 1_700_000_040)
+        let samples = (0..<60).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .heartRateBPM,
+                value: 150,
+                unit: "bpm",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        }
+
+        XCTAssertNil(TrainingLoadAnalyzer.analyze(samples: samples, maximumHeartRateBPM: 20))
+    }
+}
+
 final class DailySnapshotRepositoryTests: XCTestCase {
     func testUpsertReplacesSameCalendarDayAndPersists() async throws {
         let directory = FileManager.default.temporaryDirectory
