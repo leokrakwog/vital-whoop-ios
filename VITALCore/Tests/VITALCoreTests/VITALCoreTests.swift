@@ -1310,10 +1310,35 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
+    func testCompletedHistoricalChunkBatchPersistsEndMetadataAndRecordsTogether() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = try makeStoredRecord(deviceID: "device-A")
+        let endFramePayload = Data([0xAA, 0x01, 0x10, 0x00, 0x31, 0x07, 0x02, 0x03])
+        let endFrame = RawBLEFrame(
+            receivedAt: Date(timeIntervalSince1970: 1_700_000_101),
+            deviceID: record.deviceID,
+            serviceUUID: record.serviceUUID,
+            characteristicUUID: record.characteristicUUID,
+            payload: endFramePayload,
+            origin: .whoop
+        )
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+
+        try await repository.recordBatch(
+            snapshot: nil, samples: [], rawFrames: [endFrame], historicalRecords: [record]
+        )
+
+        let storedRecords = try await repository.historicalRecords(deviceID: record.deviceID, limit: 10)
+        let storedFrames = try await repository.rawFrames(origin: .whoop)
+        XCTAssertEqual(storedRecords.count, 1)
+        XCTAssertTrue(storedFrames.contains { $0.payload == endFramePayload && $0.deviceID == record.deviceID })
+    }
+
     func testArchiveRoundTripsAndDeduplicatesHistoricalRecords() async throws {
         let record = try makeStoredRecord()
         let archive = VITALDataArchive(
-            appVersion: "0.14.0 (build 18)", snapshots: [], samples: [],
+            appVersion: "0.15.1 (build 20)", snapshots: [], samples: [],
             rawFrames: [], historicalRecords: [record]
         )
         let decoded = try VITALDataArchive.decodeJSON(archive.jsonData())

@@ -24,7 +24,7 @@
 - [x] Connection and GATT service-discovery timeouts with explicit status reporting.
 - [x] Discover the WHOOP 5 custom service and subscribe passively to its four documented notification channels when exposed.
 - [x] Preserve original custom-channel notification payloads locally before parsing.
-- [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on firmware 50.41.1.0.
+- [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on the physical strap; the supplied firmware image contains an embedded `50.41.1.0` string, but the installed Device Information revision still needs to match.
 - [ ] Capture sanitized protocol fixtures from the user's own device.
 - [ ] Confirm notification sequence and fragment boundaries on firmware 50.41.1.0.
 
@@ -32,7 +32,7 @@
 - [x] Validate the WHOOP 5 envelope and CRC16/CRC32; preserve raw fragments before interpretation.
 - [x] Keep fragment buffers independent per GATT notification channel.
 - [x] Add strict structural parsing for documented packet-47 R18/R20/R21/R26 shapes, with exact-length and sample-count bounds and opaque fallback for unknown variants.
-- [ ] Activate each schema for the target firmware only after obtaining sanitized WHOOP 5.0 firmware 50.41.1.0 fixtures.
+- [ ] Activate each schema for the target firmware only after obtaining sanitized WHOOP 5.0 packet-47 fixtures correlated with the physical strap's Device Information firmware revision; the supplied image identifies itself internally as `50.41.1.0`.
 - [ ] Validate R18/R20/R21/R26 and unknown-layout handling against sanitized captures from each supported firmware version; synthetic tests alone are not device validation.
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.

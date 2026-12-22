@@ -32,6 +32,14 @@ final class AppModel: ObservableObject {
     private let repository: DailySnapshotRepository?
 
     private static let persistenceIntervalNanoseconds: UInt64 = 5_000_000_000
+
+    /// Read the actual target's version so exports cannot lag behind the shipped IPA.
+    private static var archiveAppVersion: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "unknown"
+        let build = info["CFBundleVersion"] as? String ?? "unknown"
+        return "\(version) (build \(build))"
+    }
     private var pendingSnapshot: DailySnapshot?
     private var pendingSamples: [PhysiologicalSample] = []
     private var pendingRawFrames: [RawBLEFrame] = []
@@ -507,7 +515,7 @@ final class AppModel: ObservableObject {
             let historicalRecords = try await repository.historicalRecords(limit: 50_000)
 
             let archive = VITALDataArchive(
-                appVersion: "0.14.0 (build 18)",
+                appVersion: Self.archiveAppVersion,
                 snapshots: snapshots,
                 samples: samples,
                 rawFrames: frames,
