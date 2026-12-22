@@ -477,6 +477,111 @@ final class HRVWindowAnalyzerTests: XCTestCase {
     }
 }
 
+final class HRVTimeDomainAnalyzerTests: XCTestCase {
+    private func makeSamples(
+        count: Int,
+        intervalAt: (Int) -> Double,
+        timestampStep: TimeInterval = 1,
+        deviceIDAt: (Int) -> String? = { _ in "whoop-5" },
+        rejectedIndices: Set<Int> = []
+    ) -> [PhysiologicalSample] {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        return (0..<count).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index) * timestampStep),
+                kind: .rrIntervalMilliseconds,
+                value: intervalAt(index),
+                unit: "ms",
+                origin: .whoop,
+                quality: rejectedIndices.contains(index) ? .rejected : .accepted,
+                deviceID: deviceIDAt(index),
+                sequenceIndex: index
+            )
+        }
+    }
+
+    func testCalculatesFiveMinuteTimeDomainMetrics() {
+        let samples = makeSamples(count: 300) { index in
+            index.isMultiple(of: 2) ? 800 : 810
+        }
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.meanNNMilliseconds ?? 0, 805, accuracy: 0.001)
+        XCTAssertEqual(result?.medianNNMilliseconds ?? 0, 805, accuracy: 0.001)
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(result?.pNN20Percent ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(result?.pNN50Percent ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(result?.intervalCount, 300)
+        XCTAssertEqual(result?.successivePairCount, 299)
+        XCTAssertEqual(result?.rejectedIntervalCount, 0)
+        XCTAssertEqual(result?.acceptedFraction ?? 0, 1, accuracy: 0.001)
+        XCTAssertEqual(result?.windowDurationSeconds ?? 0, 299, accuracy: 0.001)
+        XCTAssertGreaterThan(result?.sdnnMilliseconds ?? 0, 5)
+        XCTAssertGreaterThan(result?.coefficientOfVariationPercent ?? 0, 0)
+    }
+
+    func testCalculatesPNN20AndPNN50FromSuccessiveDifferences() {
+        let samples = makeSamples(count: 300) { index in
+            index.isMultiple(of: 2) ? 800 : 870
+        }
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 70, accuracy: 0.001)
+        XCTAssertEqual(result?.pNN20Percent ?? 0, 100, accuracy: 0.001)
+        XCTAssertEqual(result?.pNN50Percent ?? 0, 100, accuracy: 0.001)
+    }
+
+    func testRejectedIntervalsBreakAdjacencyWithoutBridging() {
+        let samples = makeSamples(
+            count: 300,
+            intervalAt: { $0.isMultiple(of: 2) ? 800 : 810 },
+            rejectedIndices: [150]
+        )
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.intervalCount, 299)
+        XCTAssertEqual(result?.rejectedIntervalCount, 1)
+        XCTAssertEqual(result?.successivePairCount, 297)
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+    }
+
+    func testRequiresAtLeastFourMinutesOfObservedCoverage() {
+        let samples = makeSamples(count: 180) { _ in 800 }
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples))
+    }
+
+    func testRejectsWindowWithTooManyRejectedIntervals() {
+        let rejected = Set(0..<70)
+        let samples = makeSamples(
+            count: 300,
+            intervalAt: { _ in 800 },
+            rejectedIndices: rejected
+        )
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples))
+    }
+
+    func testDoesNotMixSamplesFromDifferentDevices() {
+        let samples = makeSamples(
+            count: 300,
+            intervalAt: { $0.isMultiple(of: 2) ? 800 : 810 },
+            deviceIDAt: { $0 < 150 ? "strap-A" : "strap-B" }
+        )
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples))
+    }
+
+    func testRejectsInvalidAnalyzerConfiguration() {
+        let samples = makeSamples(count: 300) { _ in 800 }
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples, windowSeconds: .infinity))
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples, minimumAcceptedFraction: 1.1))
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples, minimumDurationSeconds: 301))
+    }
+}
+
 final class VITALDataArchiveTests: XCTestCase {
     func testJSONArchiveRoundTripsSnapshotsSamplesAndRawPayloads() throws {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
