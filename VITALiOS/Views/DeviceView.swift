@@ -163,7 +163,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Protocollo WHOOP 5",
-                            subtitle: "Ricezione passiva dei canali fd4b · i payload originali vengono archiviati prima dell'interpretazione."
+                            subtitle: "Ricezione passiva dei canali fd4b · i frame sono verificati CRC e conservati raw finché non validiamo i layout sul firmware del cinturino."
                         )
                         HStack(spacing: 12) {
                             protocolCounter("Notifiche", value: scanner.whoopNotificationsReceived)
@@ -310,7 +310,7 @@ struct DeviceView: View {
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali WHOOP 5.0. Ricompone i frame, decodifica i packet realtime type 40 e gli storici type 47 (R18/R20/R21/R26) e conserva i record completi in SQLite. Non invia il client hello, richieste di storico o ACK proprietari: il backfill automatico, la sessione applicativa e la compatibilità dei layout con firmware 50.41.1.0 restano da verificare fisicamente.")
+                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali WHOOP 5.0. I frame type 40 vengono decodificati per HR/RR; i frame storici type 47 e i metadata type 49 vengono invece verificati a livello di envelope/CRC e conservati integralmente in formato raw. La decodifica R18/R20/R21/R26 e il riconoscimento START/END/COMPLETE restano disattivati sul dispositivo finché non avremo fixture reali del firmware installato. Nessun client hello, richiesta storico, ACK o comando di trim viene inviato.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }

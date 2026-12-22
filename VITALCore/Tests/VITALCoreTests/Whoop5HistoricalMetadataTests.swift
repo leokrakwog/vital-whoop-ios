@@ -36,6 +36,23 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
         XCTAssertEqual(Array(end.rawPayload.prefix(14)), payload)
         XCTAssertEqual(try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 3)).kind, .historyComplete)
     }
+    func testOpaquePolicyPreservesType49CommandWithoutAssigningBoundaryMeaning() throws {
+        let frame = try makeFrame(type: 49, command: 2, payload: Array(0..<14).map(UInt8.init))
+        let parsed = try Whoop5HistoricalMetadataParser.parse(frame, policy: .opaqueOnly)
+        XCTAssertEqual(parsed.kind, .unknown(2))
+        XCTAssertEqual(parsed.rawPayload, frame.payload)
+        XCTAssertEqual(parsed.rawFrame, frame.rawBytes)
+    }
+
+    func testOpaquePolicyPreservesType47WithoutApplyingReferenceLayout() throws {
+        let frame = try makeFrame(type: 47, sequence: 18, command: 1, payload: Array(repeating: 0, count: 100))
+        let parsed = try Whoop5HistoricalRecordParser.parse(frame, policy: .opaqueOnly)
+        XCTAssertEqual(parsed.layout, 18)
+        XCTAssertNil(parsed.header)
+        XCTAssertEqual(parsed.payload, .opaque)
+        XCTAssertEqual(parsed.rawFrame, frame.rawBytes)
+    }
+
     func testShortEndIsUnknown() throws {
         XCTAssertEqual(try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 2, payload: [1, 2, 3, 4])).kind, .unknown(2))
     }

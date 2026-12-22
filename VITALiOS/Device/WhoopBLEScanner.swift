@@ -693,7 +693,9 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                 } else if frame.packetType == 47 {
                     receivedHistoricalRecord = true
                     do {
-                        let record = try Whoop5HistoricalRecordParser.parse(frame)
+                        // Firmware 50.41.1.0 is not yet correlated with real type-47 captures.
+                        // Preserve the complete frame and layout byte without applying the 50.42 reference schema.
+                        let record = try Whoop5HistoricalRecordParser.parse(frame, policy: .opaqueOnly)
                         let recordID = record.header.map { "#\($0.recordIndex)" } ?? "indice non disponibile"
                         historicalRecordEvents.send(
                             WhoopHistoricalRecordNotificationEvent(
@@ -715,9 +717,9 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         case .r26(let optical):
                             latestWhoopFrameSummary = "Storico R26 · \(recordID) · \(optical.reconstructedRawSamples.count) codici ottici raw"
                         case .opaque:
-                            latestWhoopFrameSummary = "Storico type 47 · layout \(record.layout) · formato non mappato o lunghezza diversa · conservato raw"
+                            latestWhoopFrameSummary = "Storico type 47 · layout raw \(record.layout) · schema in attesa di fixture firmware · frame conservato"
                         }
-                        status = "Record storico WHOOP riconosciuto strutturalmente. Valori grezzi, nessuna calibrazione o score dedotti."
+                        status = "Frame storico WHOOP verificato CRC e conservato raw. Decodifica del layout disattivata finché il firmware non è validato."
                     } catch {
                         whoopFrameErrors += 1
                         latestWhoopFrameSummary = "Record storico type 47 non decodificabile: \(error)"
@@ -725,7 +727,9 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                     }
                 } else if frame.packetType == 49 {
                     do {
-                        let metadata = try Whoop5HistoricalMetadataParser.parse(frame)
+                        // Type-49 command meanings come from a different reference baseline.
+                        // Until target captures exist, treat every command as opaque metadata.
+                        let metadata = try Whoop5HistoricalMetadataParser.parse(frame, policy: .opaqueOnly)
                         historicalMetadataEvents.send(
                             WhoopHistoricalMetadataNotificationEvent(
                                 deviceIdentifier: peripheral.identifier.uuidString,
@@ -745,7 +749,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         case .unknown(let raw):
                             latestWhoopFrameSummary = "Metadata WHOOP sconosciuto · cmd \(raw) · payload raw \(metadata.rawPayload.count) B"
                         }
-                        status = "Metadata storico verificato CRC. Payload opaco; nessun comando o ACK inviato."
+                        status = "Metadata type 49 verificato CRC e archiviato raw. Semantica non attivata sul firmware target."
                     } catch {
                         whoopFrameErrors += 1
                         latestWhoopFrameSummary = "Metadata type 49 non decodificabile: \(error)"

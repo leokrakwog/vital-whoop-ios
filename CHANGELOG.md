@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.2 (build 21)
+
+- Adds an explicit historical decoding policy: `referenceBaseline` remains available for offline parser fixtures, while the CoreBluetooth receive path selects `opaqueOnly` for both type-47 records and type-49 metadata until target-firmware captures validate the layouts and command semantics.
+- Keeps envelope/CRC validation and persists the complete type-47/type-49 frames with their original channel and receive timestamp; type-47 layout bytes remain visible but header fields and typed R18/R20/R21/R26 fields are not inferred on-device.
+- Prevents unverified type-49 command values from opening or closing the historical chunk accumulator on the physical device. No guessed START/END/COMPLETE meaning is allowed to affect persistence boundaries.
+- Adds tests proving that opaque-only type-47 and type-49 paths preserve their exact raw frame and payload while declining reference-layout/boundary classification.
+- Extends firmware analysis with the nested 512-byte image-header layout, vector-table evidence and Thumb disassembly observations. The file remains a raw firmware image without source-level symbols; no command or ACK byte layout is inferred.
+
 ## 0.15.0 (build 19)
 
 - Adds a CRC-validated WHOOP type-49 metadata parser for HISTORY_START, HISTORY_END and HISTORY_COMPLETE, retaining the complete raw payload and frame.

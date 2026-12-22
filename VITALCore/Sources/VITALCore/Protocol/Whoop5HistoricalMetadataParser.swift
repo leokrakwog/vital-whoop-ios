@@ -30,7 +30,10 @@ public enum Whoop5HistoricalMetadataError: Error, Equatable, Sendable {
 /// Type values 1/2/3 are START/END/COMPLETE in the published reference.
 /// END fields are not interpreted until their offsets are verified on target firmware.
 public enum Whoop5HistoricalMetadataParser {
-    public static func parse(_ frame: Whoop5Frame) throws -> Whoop5HistoricalMetadata {
+    public static func parse(
+        _ frame: Whoop5Frame,
+        policy: Whoop5HistoricalDecodingPolicy = .referenceBaseline
+    ) throws -> Whoop5HistoricalMetadata {
         let verified: Whoop5Frame
         do { verified = try Whoop5FrameDecoder.decode(frame.rawBytes) }
         catch { throw Whoop5HistoricalMetadataError.malformedFrame }
@@ -40,6 +43,12 @@ public enum Whoop5HistoricalMetadataParser {
         }
 
         let kind: Whoop5HistoricalMetadataKind
+        guard policy == .referenceBaseline else {
+            return Whoop5HistoricalMetadata(
+                kind: .unknown(verified.command), sequence: verified.sequence,
+                rawPayload: verified.payload, rawFrame: verified.rawBytes
+            )
+        }
         switch verified.command {
         case 1: kind = .historyStart
         case 2 where verified.payload.count >= 14: kind = .historyEnd

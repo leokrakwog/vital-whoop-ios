@@ -1,5 +1,12 @@
 import Foundation
 
+/// Selects whether firmware-reference semantics may be applied to received history frames.
+/// The on-device pipeline uses opaqueOnly until packet layouts are captured from the target strap.
+public enum Whoop5HistoricalDecodingPolicy: Sendable, Equatable {
+    case opaqueOnly
+    case referenceBaseline
+}
+
 public enum Whoop5HistoricalRecordError: Error, Equatable, Sendable {
     case unsupportedPacketType(UInt8)
     case malformedFrame
@@ -77,7 +84,10 @@ public enum Whoop5HistoricalRecordParser {
     private static let lengths: [UInt8: Int] = [18: 124, 20: 2_140, 21: 1_244, 26: 88]
     private static let r20Bases = [26, 448, 870, 1_292, 1_714]
 
-    public static func parse(_ frame: Whoop5Frame) throws -> Whoop5HistoricalRecord {
+    public static func parse(
+        _ frame: Whoop5Frame,
+        policy: Whoop5HistoricalDecodingPolicy = .referenceBaseline
+    ) throws -> Whoop5HistoricalRecord {
         let verified: Whoop5Frame
         do { verified = try Whoop5FrameDecoder.decode(frame.rawBytes) }
         catch { throw Whoop5HistoricalRecordError.malformedFrame }

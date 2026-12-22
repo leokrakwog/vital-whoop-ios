@@ -32,13 +32,16 @@
 - [x] Validate the WHOOP 5 envelope and CRC16/CRC32; preserve raw fragments before interpretation.
 - [x] Keep fragment buffers independent per GATT notification channel.
 - [x] Add strict structural parsing for documented packet-47 R18/R20/R21/R26 shapes, with exact-length and sample-count bounds and opaque fallback for unknown variants.
-- [ ] Activate each schema for the target firmware only after obtaining sanitized WHOOP 5.0 packet-47 fixtures correlated with the physical strap's Device Information firmware revision; the supplied image identifies itself internally as `50.41.1.0`.
+- [ ] Activate each packet-47 schema on device only after obtaining sanitized WHOOP 5.0 fixtures correlated with the physical strap's Device Information firmware revision; the supplied image contains an internal `50.41.1.0` version literal, but is not itself a BLE capture.
 - [ ] Validate R18/R20/R21/R26 and unknown-layout handling against sanitized captures from each supported firmware version; synthetic tests alone are not device validation.
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.
-- [x] Add a receive-only type-49 metadata classifier and bounded START/END/COMPLETE chunk accumulator; persist type-47 rows only at validated END boundaries.
+- [x] Add a testable type-49 reference-baseline classifier and bounded START/END/COMPLETE chunk accumulator in VITALCore.
+- [x] Keep live type-47/type-49 device ingestion raw-only until packet layouts and boundary semantics are verified against the installed target firmware.
+- [ ] Enable type-49 START/END/COMPLETE classification and END-boundary chunk persistence on device only after sanitized firmware-matched captures validate the command values and metadata payload shape.
 - [ ] Connect the durable checkpoint API to a WHOOP-specific offload state machine only after command/ack semantics and target-firmware fixtures are verified.
-- [x] Persist decoded type-47 records with full raw frames, original GATT channel, strap timestamp and phone receive time; deduplicate exact retransmissions per device/channel.
+- [x] Persist type-47 frames as raw records with the original GATT channel and phone receive time; exact retransmissions are deduplicated per device/channel.
+- [ ] Decode strap timestamps and typed R18/R20/R21/R26 fields on device after target-firmware fixtures validate offsets and layout semantics.
 - [x] Include historical records in portable archive schema v2 and preserve schema-v1 import compatibility.
 - [ ] Define retention, export-size limits and backup policies for long-term raw captures.
 

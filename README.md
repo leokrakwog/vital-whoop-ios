@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.15.0 (build 19)
+## Current milestone — 0.15.2
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -20,12 +20,11 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Passive subscriptions to the four documented WHOOP 5.0 notification channels when exposed by the peripheral. The separate command characteristic is never written.
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.
-- Strict packet-47 structural parsing for documented R18 (124 B), R20 (2,140 B), R21 (1,244 B) and R26 (88 B) layouts, with bounds-checked counts, raw optical/IMU values and opaque fallback for unknown or differently-sized layouts. No optical calibration, IMU scaling, sleep staging or further physiological claims are inferred.
-- Stores each decoded historical record with its complete CRC-validated frame, strap header metadata, phone receive time and original GATT channel in SQLite; deduplicates exact retransmissions per device/channel.
+- Offline/reference packet-47 structural parsers are available for documented R18/R20/R21/R26 layouts, with bounds-checked counts and synthetic tests. The live WHOOP receive path deliberately selects opaque-only policy until target-firmware captures validate those layouts; complete type-47 frames and their channel/receive-time provenance are stored without inferring the strap header.
 - Extends atomic historical-chunk commits to include typed records, raw frames, scalar samples and the opaque cursor in one transaction. Passive type-47 reception stores records without changing any cursor.
 - Upgrades JSON archive to schema v2 with historical-record backup/restore while accepting schema-v1 archives without that field.
-- Receive-only type-49 HISTORY_START/END/COMPLETE classification with a bounded chunk accumulator. Type-47 records staged inside a session are persisted only at END; END payload and full frame remain opaque. No request, ACK, cursor advancement or other command is enabled.
-- No client hello, proprietary command sequence or historical offload request is enabled. The realtime type-40 decoder and metadata/chunk logic have synthetic tests but still require physical validation on firmware 50.41.1.0.
+- A testable type-49 reference-baseline classifier and bounded chunk accumulator exist in VITALCore. The live device pipeline currently preserves type-49 metadata raw-only; START/END/COMPLETE meanings are not applied until correlated with captures from the target firmware. No request, ACK, cursor advancement or other command is enabled.
+- No client hello, proprietary command sequence or historical offload request is enabled. The realtime type-40 decoder is tested synthetically; historical type-47/49 semantics remain gated behind raw-only device ingestion until sanitized captures confirm firmware 50.41.1.0.
 - Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads and device sync state.
 - Actor-isolated historical-sync storage foundation: raw frames, decoded samples and an opaque per-device cursor can be committed in one SQLite transaction; cursors are restored byte-for-byte and isolated by device. No WHOOP offload command is sent yet.
 - Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.
@@ -52,7 +51,7 @@ Download the VITAL-unsigned-IPA artifact from a successful workflow run. The art
 
 ## Release 0.15.0
 
-This milestone adds passive historical metadata observation. Type-49 START/END/COMPLETE frames are classified only after full envelope CRC validation. Type-47 records are staged between boundaries and persisted after END, with bounded memory use and incomplete-session discard. END payloads are preserved byte-for-byte but are not interpreted as a trim cursor or ACK token. No proprietary command, history request, acknowledgement or cursor advancement is enabled.
+This milestone adds a testable reference-baseline metadata classifier and history chunk accumulator, but the live device pipeline uses an explicit raw-only policy until sanitized target-firmware captures validate type-49 boundaries and packet-47 layouts. Complete validated frames are retained byte-for-byte. No proprietary command, history request, acknowledgement or cursor advancement is enabled.
 
 ## Release 0.14.0
 
@@ -100,7 +99,8 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
-- 0.15.0 (build 19): receive-only type-49 metadata classification and bounded history chunk accumulation; no commands or ACKs.
+- 0.15.2: explicit raw-only live history policy pending target-firmware fixtures; no command writes or ACKs.
+- 0.15.1: archive provenance fix and END/record persistence regression coverage.
 - 0.14.0 (build 18): durable type-47 historical-record storage and archive schema v2.
 - 0.13.0 (build 17): packet-47 structural decoder for R18/R20/R21/R26 with opaque unknown-layout handling.
 - 0.12.0 (build 16): atomic per-device historical-chunk persistence and durable opaque sync cursor API; no protocol offload enabled.
@@ -135,7 +135,7 @@ See STORAGE_SCHEMA.md for table details and migration behavior.
 - Sleep and Load screens still contain illustrative values where real inputs are unavailable.
 - The app targets iOS 16+. Physical discovery, notification delivery, reconnect behaviour and firmware compatibility must be verified with the user's WHOOP 5.0 running firmware 50.41.1.0.
 - The upstream WHOOP 5 profile reference consulted for the GATT notification UUIDs currently identifies firmware 50.42.1.0 as its evidence boundary. This does not establish that all operations or record layouts work on 50.41.1.0.
-- VITAL does not currently execute the custom client hello, issue proprietary commands, decode historical record families or perform historical backfill.
+- The live WHOOP 5 history path stores type-47 and type-49 frames raw-only. Reference-layout parsing and chunk-state logic remain offline/test-only until validated against the installed target firmware; VITAL does not execute the custom client hello, issue proprietary commands or perform historical backfill.
 
 ## Privacy
 

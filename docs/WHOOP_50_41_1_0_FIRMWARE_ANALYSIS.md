@@ -82,3 +82,28 @@ VITAL 0.15.x keeps historical metadata receive-only:
 6. Do not send a history request, result/ACK command, trim command, or advance a cursor.
 
 Before enabling any write or cursor advancement, VITAL still requires byte-for-byte, sanitized captures from the physical strap, correlated with its Device Information firmware revision. The capture must establish START, at least one END, all phone-side response stages, and COMPLETE. The END token must be preserved exactly and only acknowledged after VITAL has durably committed the corresponding records and cursor in one transaction.
+
+
+## Firmware container and instruction-set observations
+
+The decompressed file contains a second 512-byte firmware-image header. Its length field at offset `0x04` is `0x001A7730`, matching the number of bytes after that header. The executable payload therefore begins at decompressed-file offset `0x200`.
+
+At that payload start (decompressed-file offset `0x200`), the first words are consistent with a little-endian Cortex-M vector table:
+
+- Initial stack pointer: `0x10009C40`.
+- Reset-vector value: `0x0004A4D9` (Thumb bit set; handler address `0x0004A4D8`).
+- Additional vector entries point to Thumb addresses such as `0x000EB56C`, `0x000EB4EC`, and `0x000EB50C`.
+
+The handler address maps to decompressed-file offset `0x4A6D8` after accounting for the 512-byte image header. LLVM's ARM Thumb disassembler recognizes coherent Thumb/Thumb-2 instruction sequences at that location and in nearby code. This is evidence for an ARM Cortex-M-style image layout; it does not identify the exact MCU model or memory/peripheral map.
+
+The version literal `50.41.1.0` is at decompressed-file offset `0x0C4FAE`, corresponding to payload-relative offset `0x0C4DAE`. Historical string offsets in the earlier section are decompressed-file offsets (including the 512-byte image header), not offsets into BLE frames.
+
+### Additional historical state-machine log evidence
+
+The image also contains strings describing a transition from “Historical Bursting” to “Historical Await”, and separate timeout/retry paths for metadata START, metadata END, data packets, event packets and unexpected packets. It logs when a START resets data/event packet counters; it has a specific warning for history packets received outside a START/END interval; and it logs when newer data/event-storage version information is received before returning to Historical Await. These are consistent with a stateful, packet-type-aware transfer rather than a single unstructured stream.
+
+The current image is a raw firmware payload, not a symbolized ELF or source package. I have not established reliable cross-references from these logging strings to their exact handler routines, and therefore have not inferred command IDs, response bodies, retry counts or cursor arithmetic from the strings alone.
+
+## Device-side decode gate
+
+VITAL 0.15.2 has two explicit policies. `referenceBaseline` supports offline tests of the public reference layouts. `opaqueOnly` validates the frame envelope/CRC but keeps type-47 and type-49 semantics opaque. CoreBluetooth uses `opaqueOnly` until a sanitized capture from the physical strap, correlated with its Device Information firmware revision, validates the exact target behavior.
