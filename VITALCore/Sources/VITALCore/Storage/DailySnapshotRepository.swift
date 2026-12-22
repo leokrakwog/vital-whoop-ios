@@ -56,6 +56,33 @@ public actor DailySnapshotRepository {
         )
     }
 
+    /// Atomically stores one WHOOP device's accepted samples, original frames and
+    /// opaque next cursor. Only records explicitly tagged with this device ID are kept.
+    /// The caller owns protocol validation and must call this only at a durable chunk boundary.
+    public func commitSyncBatch(
+        deviceID: String,
+        samples: [PhysiologicalSample],
+        rawFrames: [RawBLEFrame],
+        cursor: Data,
+        committedAt: Date = .now
+    ) async throws {
+        guard !deviceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw VITALStorageError.invalidValue("ID dispositivo vuoto")
+        }
+        try database.commitSyncBatch(
+            deviceID: deviceID,
+            samples: samples,
+            rawFrames: rawFrames,
+            cursor: cursor,
+            committedAt: committedAt
+        )
+    }
+
+    /// Returns the last durable checkpoint for a device, if one exists.
+    public func syncState(for deviceID: String) async throws -> DeviceSyncState? {
+        try database.deviceSyncState(deviceID: deviceID)
+    }
+
     /// Imports an archive atomically. Existing day records and duplicate IDs are
     /// preserved, so restoring a backup cannot overwrite newer local information.
     public func importArchive(_ archive: VITALDataArchive) async throws -> VITALArchiveImportSummary {
