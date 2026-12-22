@@ -120,7 +120,7 @@ WHOOP 4.0's 1 Hz signal assumptions cannot be presumed for WHOOP 5.0. Every algo
 
 ### First independent time-domain implementation
 
-VITAL 0.11.0 adds a five-minute time-domain analyzer over accepted pulse-to-pulse RR observations. It computes RMSSD, SDNN, pNN20, pNN50, mean/median RR and coefficient of variation, using a single-device window and explicit minimum count, observed-span, adjacency and accepted-fraction gates. These are wrist-PPG PRV estimates, not ECG-derived HRV. This first version does not implement Lipponen–Tarvainen ectopic correction, does not claim an NN-cleaned series and does not feed nightly HRV, Recovery or Readiness.
+VITAL 0.11.0 adds a five-minute time-domain analyzer over accepted pulse-to-pulse RR observations. It computes RMSSD, SDRR, pRR20, pRR50, mean/median RR and coefficient of variation, using a single-device window and explicit minimum count, observed-span, adjacency and accepted-fraction gates. These are wrist-PPG PRV estimates, not ECG-derived HRV. This first version does not implement Lipponen–Tarvainen ectopic correction, uses RR rather than NN nomenclature for its outputs, and does not claim an NN-cleaned series and does not feed nightly HRV, Recovery or Readiness.
 
 Metric definitions are based on the Task Force report (1996). Minimum duration/count/coverage thresholds are VITAL engineering safeguards and are not clinical cut-offs. The next analytics foundations are RR artifact classification/correction, Lomb–Scargle over validated beat timestamps, PRSA and personal-baseline normalization, all independently implemented and tested.
 
