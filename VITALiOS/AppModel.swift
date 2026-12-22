@@ -122,6 +122,27 @@ final class AppModel: ObservableObject {
         queuePersistence(samples: samples, rawFrames: [frame])
     }
 
+    /// Archives a raw notification from the WHOOP proprietary GATT channels.
+    /// Payload bytes are saved unchanged, before any interpretation or reassembly.
+    func ingestWhoopRawNotification(
+        payload: Data,
+        serviceUUID: String,
+        characteristicUUID: String,
+        deviceID: String,
+        timestamp: Date = .now
+    ) {
+        guard !payload.isEmpty else { return }
+        let frame = RawBLEFrame(
+            receivedAt: timestamp,
+            deviceID: deviceID,
+            serviceUUID: serviceUUID,
+            characteristicUUID: characteristicUUID,
+            payload: payload,
+            origin: .whoop
+        )
+        queuePersistence(rawFrames: [frame])
+    }
+
     /// Compatibility entry point for callers that only have a spot HR value.
     /// A BPM-only value is deliberately not enough to create RR/HRV samples.
     func ingestLiveHeartRate(_ bpm: Int?) {
