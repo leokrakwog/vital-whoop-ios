@@ -12,6 +12,8 @@ targets:
     platform: iOS
     sources:
       - path: VITALiOS
+        excludes:
+          - "**/*.bak"
     dependencies:
       - package: VITALCore
         product: VITALCore
