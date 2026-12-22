@@ -490,6 +490,15 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard connectedPeripheral?.identifier == peripheral.identifier else { return }
         let uuid = characteristic.uuid.uuidString.lowercased()
+
+        // Keep the WHOOP-channel counters separate from the standard 2A37 HR stream.
+        guard Whoop5GATTProfile.isNotificationCharacteristic(uuid) else {
+            if let error, characteristic.uuid == Self.heartRateMeasurementUUID {
+                status = "Sottoscrizione HR standard non riuscita: \(error.localizedDescription)"
+            }
+            return
+        }
+
         if let error {
             activeNotificationChannels.removeAll { $0 == uuid }
             status = "Sottoscrizione \(uuid) non riuscita: \(error.localizedDescription)"
@@ -501,7 +510,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                 activeNotificationChannels.append(uuid)
                 activeNotificationChannels.sort()
             }
-            status = "Canale WHOOP attivo: \(activeNotificationChannels.count) sottoscrizioni."
+            status = "Canali WHOOP passivi attivi: \(activeNotificationChannels.count) sottoscrizioni."
         } else {
             activeNotificationChannels.removeAll { $0 == uuid }
         }
