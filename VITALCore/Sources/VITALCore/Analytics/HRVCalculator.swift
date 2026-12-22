@@ -9,12 +9,14 @@ public enum HRVCalculator {
     /// This first pass only removes physiologically implausible intervals; it does not
     /// yet implement ectopic-beat correction or WHOOP-specific signal-quality filters.
     public static func rmssd(milliseconds: [Double]) throws -> Double {
-        let valid = milliseconds.filter { $0.isFinite && (300...2_000).contains($0) }
-        guard valid.count >= 4 else { throw HRVCalculationError.insufficientIntervals }
+        // Differences only between beats that were adjacent in the input: a rejected
+        // interval must not create an artificial successive pair.
+        func isValid(_ v: Double) -> Bool { v.isFinite && (300...2_000).contains(v) }
+        guard milliseconds.filter(isValid).count >= 4 else { throw HRVCalculationError.insufficientIntervals }
 
-        let squaredDifferences = zip(valid.dropFirst(), valid).map { current, previous in
-            let delta = current - previous
-            return delta * delta
+        let squaredDifferences = zip(milliseconds, milliseconds.dropFirst()).compactMap { a, b -> Double? in
+            guard isValid(a), isValid(b) else { return nil }
+            return (b - a) * (b - a)
         }
         guard !squaredDifferences.isEmpty else { throw HRVCalculationError.insufficientIntervals }
         return sqrt(squaredDifferences.reduce(0, +) / Double(squaredDifferences.count))

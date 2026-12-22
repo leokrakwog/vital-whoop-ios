@@ -141,6 +141,17 @@ final class VITALCoreTests: XCTestCase {
 }
 
 final class Whoop5ProtocolTests: XCTestCase {
+    func testRMSSDDoesNotBridgeRejectedBeat() throws {
+        let value = try HRVCalculator.rmssd(milliseconds: [800, 810, 5_000, 900, 910])
+        XCTAssertEqual(value, 10, accuracy: 0.001)
+    }
+
+    func testReassemblerDropsBadHeaderWithoutWaitingForItsLength() {
+        var reassembler = Whoop5FrameReassembler()
+        let results = reassembler.append([0xAA, 0x01, 0xFF, 0x00, 0, 0, 0, 0])
+        XCTAssertEqual(results, [.failure(.headerChecksumMismatch)])
+    }
+
     private let clientHello: [UInt8] = [
         0xAA, 0x01, 0x08, 0x00, 0x00, 0x01, 0xE6, 0x71,
         0x23, 0x01, 0x91, 0x01, 0x36, 0x3E, 0x5C, 0x8D

@@ -16,7 +16,7 @@ struct LoadView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(model.today.estimatedStrain.map { String(format: "%.1f", $0) } ?? "—")
                                 .font(.system(size: 54, weight: .bold, design: .rounded))
-                            Text(model.isDemoMode ? "/ 21 · placeholder" : "/ 21 · sperimentale")
+                            Text(model.isDemoMode ? "/ 21 · placeholder" : "non ancora calcolato")
                                 .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                         }
                         Text(model.isDemoMode

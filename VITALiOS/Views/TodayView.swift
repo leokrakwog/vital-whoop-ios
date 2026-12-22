@@ -137,7 +137,7 @@ struct TodayView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(VITALTheme.muted)
                 Spacer()
-                Text("\(Int(model.today.sleep?.efficiencyPercent ?? 0))%")
+                Text(model.today.sleep.map { "\(Int($0.efficiencyPercent))%" } ?? "—")
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .foregroundStyle(VITALTheme.accent)
             }

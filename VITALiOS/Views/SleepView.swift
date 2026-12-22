@@ -45,7 +45,7 @@ struct SleepView: View {
                 Text(currentSleep?.durationText ?? "—")
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                 Spacer()
-                Text("\(Int(currentSleep?.efficiencyPercent ?? 0))%")
+                Text(currentSleep.map { "\(Int($0.efficiencyPercent))%" } ?? "—")
                     .font(.system(size: 25, weight: .bold, design: .rounded))
                     .foregroundStyle(VITALTheme.accent)
             }

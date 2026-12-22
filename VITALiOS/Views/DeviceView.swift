@@ -3,7 +3,7 @@ import Combine
 
 struct DeviceView: View {
     @EnvironmentObject private var model: AppModel
-    @StateObject private var scanner = WhoopBLEScanner()
+    @EnvironmentObject private var scanner: WhoopBLEScanner
 
     var body: some View {
         ScreenBackground {
@@ -122,9 +122,6 @@ struct DeviceView: View {
                 }
                 .padding(18)
             }
-        }
-        .onReceive(scanner.$heartRateBPM.combineLatest(scanner.$latestRRIntervals)) { sample in
-            model.ingestLiveHeartRate(sample.0, rrIntervals: sample.1)
         }
         .onDisappear { scanner.stopScan() }
     }

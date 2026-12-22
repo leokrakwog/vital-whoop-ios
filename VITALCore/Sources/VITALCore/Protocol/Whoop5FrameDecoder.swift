@@ -140,7 +140,15 @@ public struct Whoop5FrameReassembler: Sendable {
                 break
             }
             if start > buffer.startIndex { buffer.removeFirst(start) }
-            guard buffer.count >= 4 else { break }
+            guard buffer.count >= 8 else { break }
+
+            // Do not trust the declared length until the header checksum matches.
+            let suppliedCRC = UInt16(buffer[6]) | (UInt16(buffer[7]) << 8)
+            guard suppliedCRC == Whoop5FrameDecoder.crc16Modbus(Array(buffer.prefix(6))) else {
+                buffer.removeFirst()
+                results.append(.failure(.headerChecksumMismatch))
+                continue
+            }
 
             let declaredLength = Int(buffer[2]) | (Int(buffer[3]) << 8)
             guard declaredLength >= Whoop5FrameDecoder.minimumDeclaredLength,

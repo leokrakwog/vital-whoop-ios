@@ -14,9 +14,9 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - WHOOP 5.0/MG frame-envelope decoder with CRC16-Modbus and CRC32 validation, plus BLE notification fragment reassembly.
 - Bluetooth SIG Heart Rate Measurement (0x2A37) parser for HR and RR intervals.
 - CoreBluetooth discovery/connection attempt using the documented WHOOP 5.0/MG service UUID, read-only enumeration of its custom GATT characteristics, and subscription attempts for standard Heart Rate and Battery characteristics. Physical-device validation, proprietary-channel pairing and historical offload are not implemented yet.
-- Local JSON snapshot repository with day-level upsert, plus a simple persistence primitive for early development. Production storage will use a versioned database after the record schema is audited.
-- **20 Swift core tests pass** on Swift 6.2 / Linux in the current development environment.
-- GitHub Actions workflow: Linux core tests and a macOS Xcode build that packages an unsigned iOS IPA.
+- Local JSON snapshot repository with day-level upsert. Live HR updates are coalesced in memory and persisted at most once every five seconds while streaming, with a flush when the app leaves the active scene state. Production storage will use a versioned database after the record schema is audited.
+- **22 Swift core tests pass** on Swift 6.2 / Linux in the current development environment.
+- GitHub Actions workflow: Linux core tests and a macOS Xcode build that packages an unsigned iOS IPA. The workflow expects XcodeGen 2.49.1 and fails explicitly if Homebrew provides a different version.
 
 ## Build the core on Windows, macOS or Linux
 
@@ -34,17 +34,25 @@ See [`PUBLISH_WINDOWS.md`](PUBLISH_WINDOWS.md). Create an empty **public** repos
 
 ## Build the iOS app in macOS CI
 
-After the first push:
+After pushing a release update:
 
 1. GitHub Actions runs the core tests on Linux.
-2. A macOS runner installs XcodeGen, generates `VITAL.xcodeproj`, builds the iOS target without code signing and packages an unsigned IPA.
+2. A macOS runner checks the XcodeGen version lock, generates `VITAL.xcodeproj`, builds the iOS target without code signing and packages an unsigned IPA.
 3. Download the `VITAL-unsigned-IPA` artifact from the successful workflow run.
 
 The CI artifact is **unsigned**: it cannot be installed on the iPhone as-is. Signing with a free Apple ID through AltStore or SideStore is a separate step; free signing normally expires after seven days. The iOS build has not yet been executed in this Linux development environment, so the first macOS CI run is the actual Xcode compile check.
 
-## Release 0.2.0
+## Release 0.2.2
 
-Release 0.2.0 adds an explicit generated launch screen for modern iPhone layouts, updates CI to Xcode 27 / iOS 27 SDK, persists non-demo daily snapshots locally, and keeps the latest BLE heart-rate reading distinct from daily average heart rate. The app remains in demo mode until real data is received from the physical WHOOP.
+Release 0.2.2 coalesces frequent live heart-rate updates into bounded persistence batches (maximum one daily-snapshot write every five seconds while streaming) and flushes pending data when the app leaves the active scene state. BLE scans now stop after 20 seconds and pending connections time out after 15 seconds. GitHub Actions checks the expected XcodeGen version (2.49.1) before generating the Xcode project.
+
+The 0.2.0 launch-screen and iOS 27 build changes remain included. The app remains in demo mode until real data is received from the physical WHOOP.
+
+## Release history
+
+- **0.2.2 (build 4):** bounded persistence batching, lifecycle flush, BLE scan/connection timeouts, pinned XcodeGen expectation.
+- **0.2.1 (build 3):** data-origin safeguards, RMSSD adjacency correction, serialized persistence, sensor-contact validation and reassembler header validation.
+- **0.2.0 (build 2):** launch-screen metadata, iOS 27 CI runner, responsive dashboard improvements and initial live-HR persistence.
 
 ## Architecture
 

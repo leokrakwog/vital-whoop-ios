@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.2 (build 4)
+
+- Coalesces frequent BLE heart-rate updates into a bounded local-save batch (up to one snapshot write every 5 seconds while streaming).
+- Flushes any pending snapshot when the app leaves the active scene state.
+- Adds a 20-second BLE scan timeout and a 15-second connection timeout with explicit status messages.
+- Pins the expected XcodeGen version in GitHub Actions to make project generation reproducible.
+- Updates project metadata and documentation to version 0.2.2.
+
+## 0.2.1 (build 3)
+
+- Live readings no longer write HRV; RMSSD no longer pairs non-adjacent beats.
+- With stored history and no record today, demo values are no longer shown beside real data.
+- Serialized snapshot writes; readings without sensor contact are ignored.
+- BLE scanner owned by the app, not the Device tab.
+- Reassembler validates the header CRC before trusting the length.
+- Missing sleep shows a dash instead of 0%. Portrait only.
+
 ## 0.2.0 (build 2)
 
 - Added the generated `UILaunchScreen` Info.plist entry to remove legacy letterboxed rendering on modern iPhones.
@@ -9,4 +26,4 @@
 - Added a separate latest-heart-rate field so live BLE readings are not mislabeled as daily averages.
 - Connected received HR/RR notifications to the local daily snapshot repository; demo fixtures are excluded from real-data storage.
 
-This release does not yet change the WHOOP BLE protocol implementation. Device discovery and data decoding still require validation with the physical WHOOP 5.0.
+The WHOOP BLE implementation remains read-only and requires validation with the physical WHOOP 5.0.

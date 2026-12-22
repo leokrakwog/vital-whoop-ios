@@ -12,13 +12,15 @@
 - [x] Bluetooth SIG Heart Rate Measurement (2A37) parser for HR and RR intervals.
 - [x] BLE discovery/connection layer, read-only enumeration of the custom WHOOP GATT service, and subscription attempts for standard 2A37 Heart Rate and 2A19 Battery characteristics (hardware validation pending).
 - [x] Local JSON persistence primitive and day-level snapshot repository with upsert semantics.
-- [x] 18 automated core tests passing on the available Swift 6.2 Linux toolchain.
+- [x] Coalesced live-snapshot persistence and background/inactive-scene flush.
+- [x] BLE scan and connection timeout handling (20 s / 15 s); automatic reconnection remains pending.
+- [x] 22 automated core tests passing on the available Swift 6.2 Linux toolchain.
 - [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS (first Xcode CI run pending).
 - [x] Windows instructions for publishing the project to a public GitHub repository.
 
 ## Milestone 1 — actual strap acquisition
 - [ ] Verify on the physical WHOOP that connection and standard Heart Rate/Battery subscriptions work on firmware 50.41.1.0.
-- [ ] Add robust connection state, timeout handling, reconnect and explicit disconnect.
+- [ ] Complete the BLE connection state machine, automatic reconnect policy and explicit disconnect recovery. Timeout handling is present from 0.2.2.
 - [ ] Capture sanitized protocol fixtures from the user's own device for reproducible tests.
 - [ ] Verify custom 5.0 notifications, packet sequencing and notification fragment boundaries.
 - [ ] Confirm firmware 50.41.1.0 compatibility on hardware.

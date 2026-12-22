@@ -30,6 +30,13 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private var central: CBCentralManager!
     private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
     private var connectedPeripheral: CBPeripheral?
+    private var pendingConnectionID: UUID?
+    private var timedOutConnectionID: UUID?
+    private var scanTimeoutTask: Task<Void, Never>?
+    private var connectionTimeoutTask: Task<Void, Never>?
+
+    private static let scanTimeoutNanoseconds: UInt64 = 20_000_000_000
+    private static let connectionTimeoutNanoseconds: UInt64 = 15_000_000_000
 
     override init() {
         super.init()
@@ -53,13 +60,34 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         )
         isScanning = true
         status = "Ricerca WHOOP 5.0 in corso…"
+        scheduleScanTimeout()
     }
 
     func stopScan() {
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = nil
         central.stopScan()
         isScanning = false
         if connectedPeripheral == nil {
             status = devices.isEmpty ? "Nessun dispositivo rilevato." : "Ricerca terminata. Seleziona il tuo WHOOP."
+        }
+    }
+
+    private func scheduleScanTimeout() {
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: Self.scanTimeoutNanoseconds)
+            } catch {
+                return
+            }
+            guard let self, self.isScanning else { return }
+            self.central.stopScan()
+            self.isScanning = false
+            self.scanTimeoutTask = nil
+            self.status = self.devices.isEmpty
+                ? "Ricerca terminata: nessun dispositivo WHOOP rilevato."
+                : "Ricerca terminata. Seleziona il tuo WHOOP."
         }
     }
 
@@ -70,11 +98,39 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
             return
         }
         stopScan()
+        connectionTimeoutTask?.cancel()
+        pendingConnectionID = peripheral.identifier
+        timedOutConnectionID = nil
         status = "Connessione a \(peripheral.name ?? "WHOOP")…"
         central.connect(peripheral, options: nil)
+        scheduleConnectionTimeout(for: peripheral)
+    }
+
+    private func scheduleConnectionTimeout(for peripheral: CBPeripheral) {
+        connectionTimeoutTask?.cancel()
+        let identifier = peripheral.identifier
+        connectionTimeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: Self.connectionTimeoutNanoseconds)
+            } catch {
+                return
+            }
+            guard let self,
+                  self.connectedPeripheral == nil,
+                  self.pendingConnectionID == identifier else { return }
+
+            self.pendingConnectionID = nil
+            self.timedOutConnectionID = identifier
+            self.connectionTimeoutTask = nil
+            self.status = "Connessione scaduta. Avvicina il WHOOP e riprova."
+            self.central.cancelPeripheralConnection(peripheral)
+        }
     }
 
     func disconnect() {
+        connectionTimeoutTask?.cancel()
+        connectionTimeoutTask = nil
+        pendingConnectionID = nil
         guard let connectedPeripheral else { return }
         status = "Disconnessione…"
         central.cancelPeripheralConnection(connectedPeripheral)
@@ -83,6 +139,13 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
 
 extension WhoopBLEScanner: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state != .poweredOn {
+            scanTimeoutTask?.cancel()
+            scanTimeoutTask = nil
+            connectionTimeoutTask?.cancel()
+            connectionTimeoutTask = nil
+            isScanning = false
+        }
         switch central.state {
         case .poweredOn:
             status = "Bluetooth pronto. Premi Scansiona per cercare il bracciale."
@@ -115,6 +178,10 @@ extension WhoopBLEScanner: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        connectionTimeoutTask?.cancel()
+        connectionTimeoutTask = nil
+        pendingConnectionID = nil
+        timedOutConnectionID = nil
         connectedPeripheral = peripheral
         peripheral.delegate = self
         connectedDeviceName = peripheral.name ?? "WHOOP"
@@ -127,19 +194,35 @@ extension WhoopBLEScanner: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        connectionTimeoutTask?.cancel()
+        connectionTimeoutTask = nil
+        pendingConnectionID = nil
         connectedPeripheral = nil
         connectedDeviceName = nil
-        status = "Connessione non riuscita: \(error?.localizedDescription ?? "errore Bluetooth")"
+        if timedOutConnectionID == peripheral.identifier {
+            timedOutConnectionID = nil
+            status = "Connessione scaduta. Avvicina il WHOOP e riprova."
+        } else {
+            status = "Connessione non riuscita: \(error?.localizedDescription ?? "errore Bluetooth")"
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        connectionTimeoutTask?.cancel()
+        connectionTimeoutTask = nil
+        pendingConnectionID = nil
         connectedPeripheral = nil
         connectedDeviceName = nil
         heartRateBPM = nil
         latestRRIntervals = []
         batteryPercentage = nil
         whoopCharacteristics = []
-        status = error == nil ? "Dispositivo disconnesso." : "Disconnessione: \(error!.localizedDescription)"
+        if timedOutConnectionID == peripheral.identifier {
+            timedOutConnectionID = nil
+            status = "Connessione scaduta. Avvicina il WHOOP e riprova."
+        } else {
+            status = error == nil ? "Dispositivo disconnesso." : "Disconnessione: \(error!.localizedDescription)"
+        }
     }
 }
 
@@ -185,6 +268,12 @@ extension WhoopBLEScanner: CBPeripheralDelegate {
         if characteristic.uuid == Self.heartRateMeasurementUUID {
             do {
                 let measurement = try StandardHeartRateParser.parse(Array(value))
+                guard measurement.sensorContactDetected != false else {
+                    heartRateBPM = nil
+                    latestRRIntervals = []
+                    status = "Sensore non a contatto: lettura ignorata."
+                    return
+                }
                 heartRateBPM = measurement.heartRateBPM
                 latestRRIntervals = measurement.rrIntervalsMilliseconds
                 status = "Collegato: HR live ricevuto tramite servizio Bluetooth standard."
