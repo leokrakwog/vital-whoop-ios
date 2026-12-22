@@ -103,3 +103,8 @@ Valid type-40 measurements now enter the normal local HR/RR sample ingestion pat
 Firmware boundary: the packet-40 offsets and RR unit are taken from the community WHOOP 5/MG protocol reference. This parser has synthetic unit tests but has not yet been validated against the user's physical WHOOP 5.0 firmware 50.41.1.0. It is not evidence that packet 40 will be emitted without the proprietary session handshake.
 
 Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md#packet-40-live-hr-and-r-r
+
+
+## Device Information Service identification — 2026-12-22
+
+VITAL reads the standard BLE Device Information Service (0x180A) characteristics Manufacturer Name (0x2A29), Model Number (0x2A24), Firmware Revision (0x2A26) and Hardware Revision (0x2A27). These fields are displayed on-device to confirm the connected device and firmware. The serial-number characteristic (0x2A25) is intentionally not read or persisted. An explicit MG model string or WG50 hardware revision can also identify the WHOOP 5/MG RR profile; discovery of the custom fd4b service remains the primary protocol signal.

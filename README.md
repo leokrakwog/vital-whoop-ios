@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.9.0 (build 12)
+## Current milestone — 0.10.0 (build 13)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -15,6 +15,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Per-notification-channel reassembly buffers, so fragments from different GATT channels cannot be mixed.
 - Bluetooth SIG Heart Rate Measurement parser for HR and RR intervals.
 - Broad BLE discovery fallback; devices advertising the WHOOP service or containing WHOOP in their name are ranked first.
+- Reads and displays standard Device Information Service manufacturer, model, hardware revision and firmware revision; serial number is not read or stored.
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.
 - Passive subscriptions to the four documented WHOOP 5.0 notification channels when exposed by the peripheral. The separate command characteristic is never written.
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
@@ -42,6 +43,10 @@ GitHub Actions runs core tests on Ubuntu and builds an unsigned iOS IPA on a mac
 
 Download the VITAL-unsigned-IPA artifact from a successful workflow run. The artifact is unsigned and cannot be installed on the iPhone as-is. Signing with a free Apple ID through Sideloadly is a separate step; free signing normally expires after seven days. A green core test job does not replace the Xcode build, and a successful Xcode build does not prove BLE compatibility with the physical WHOOP.
 
+## Release 0.10.0
+
+This milestone reads the standard Device Information Service and displays manufacturer, model, hardware revision and firmware revision. The serial number is not collected. Model/hardware information helps identify the WHOOP 5/MG profile.
+
 ## Release 0.9.0
 
 This milestone decodes WHOOP 5 realtime packet type 40 (HR/RR) and routes validated measurements into the local sample store. It keeps proprietary packet-40 RR ticks separate from the non-SIG millisecond convention observed on standard 0x2A37. Original custom-channel fragments and complete frames are preserved. No proprietary command or session handshake is sent.
@@ -64,6 +69,7 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
+- 0.10.0 (build 13): read-only Device Information Service model, hardware, manufacturer and firmware display; serial is not collected.
 - 0.9.0 (build 12): realtime packet-40 HR/RR decoder and sample ingestion with distinct strap and receive timestamps.
 - 0.8.1 (build 11): tightened WHOOP 5/MG identification for the RR unit profile and corrected RR parser test fixtures.
 - 0.8.0 (build 10): WHOOP 5 RR unit correction, multi-device analytical isolation, validated JSON archive restore and non-destructive SQLite deduplication.

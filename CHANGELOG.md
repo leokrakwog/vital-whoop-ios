@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 (build 13)
+
+- Reads the standard Device Information Service (0x180A): manufacturer, model number, hardware revision and firmware revision.
+- Displays device identity and firmware on the Device screen so hardware/firmware compatibility can be checked without relying only on the Bluetooth name.
+- Uses explicit MG model and WG50 hardware-revision signals as additional evidence for WHOOP 5 RR profile selection.
+- Does not read or persist the serial-number characteristic.
+
+
 ## 0.9.0 (build 12)
 
 - Adds a pure Swift decoder for WHOOP 5/MG realtime packet type 40: Unix timestamp, heart rate, declared R-R count and 1/1024-second RR words.

@@ -19,6 +19,11 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private static let heartRateMeasurementUUID = CBUUID(string: "2A37")
     private static let batteryServiceUUID = CBUUID(string: "180F")
     private static let batteryLevelUUID = CBUUID(string: "2A19")
+    private static let deviceInformationServiceUUID = CBUUID(string: "180A")
+    private static let modelNumberStringUUID = CBUUID(string: "2A24")
+    private static let firmwareRevisionStringUUID = CBUUID(string: "2A26")
+    private static let hardwareRevisionStringUUID = CBUUID(string: "2A27")
+    private static let manufacturerNameStringUUID = CBUUID(string: "2A29")
     private static let preferredPeripheralDefaultsKey = "vital.whoop.preferredPeripheralIdentifier"
     private static let preferredPeripheralIsWhoop5Key = "vital.whoop.preferredPeripheralIsWhoop5"
     private static let scanTimeoutNanoseconds: UInt64 = 20_000_000_000
@@ -35,6 +40,10 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var latestHeartRateEvent: HeartRateNotificationEvent?
     @Published private(set) var latestWhoopRawNotification: WhoopRawNotificationEvent?
     @Published private(set) var batteryPercentage: Int?
+    @Published private(set) var deviceModelNumber: String?
+    @Published private(set) var firmwareRevision: String?
+    @Published private(set) var hardwareRevision: String?
+    @Published private(set) var manufacturerName: String?
     @Published private(set) var whoopCharacteristics: [String] = []
     @Published private(set) var activeNotificationChannels: [String] = []
     @Published private(set) var whoopNotificationsReceived = 0
@@ -264,6 +273,10 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         latestRRIntervals = []
         latestHeartRateEvent = nil
         batteryPercentage = nil
+        deviceModelNumber = nil
+        firmwareRevision = nil
+        hardwareRevision = nil
+        manufacturerName = nil
         whoopCharacteristics = []
         activeNotificationChannels = []
         connectedPeripheralUsesWhoop5RR = false
@@ -389,7 +402,8 @@ extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
         peripheral.discoverServices([
             Self.serviceUUID,
             Self.heartRateServiceUUID,
-            Self.batteryServiceUUID
+            Self.batteryServiceUUID,
+            Self.deviceInformationServiceUUID
         ])
     }
 
@@ -452,6 +466,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         }
         let foundHeartRate = services.contains { $0.uuid == Self.heartRateServiceUUID }
         let foundBattery = services.contains { $0.uuid == Self.batteryServiceUUID }
+        let foundDeviceInfo = services.contains { $0.uuid == Self.deviceInformationServiceUUID }
 
         for service in services {
             if service.uuid == Self.serviceUUID {
@@ -460,13 +475,20 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                 peripheral.discoverCharacteristics([Self.heartRateMeasurementUUID], for: service)
             } else if service.uuid == Self.batteryServiceUUID {
                 peripheral.discoverCharacteristics([Self.batteryLevelUUID], for: service)
+            } else if service.uuid == Self.deviceInformationServiceUUID {
+                peripheral.discoverCharacteristics([
+                    Self.modelNumberStringUUID,
+                    Self.firmwareRevisionStringUUID,
+                    Self.hardwareRevisionStringUUID,
+                    Self.manufacturerNameStringUUID
+                ], for: service)
             }
         }
 
         if foundWhoop {
             status = "Servizio WHOOP trovato. Ispezione passiva dei canali di notifica…"
-        } else if foundHeartRate || foundBattery {
-            status = "Servizi standard trovati. Il servizio proprietario WHOOP non è stato esposto."
+        } else if foundHeartRate || foundBattery || foundDeviceInfo {
+            status = "Servizi standard e/o informazioni dispositivo trovati. Il servizio proprietario WHOOP non è stato esposto."
         } else {
             status = "Connesso, ma non sono stati trovati i servizi WHOOP/HR/Batteria attesi."
         }
@@ -477,6 +499,12 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         guard error == nil, let characteristics = service.characteristics else {
             status = "Errore durante la lettura delle caratteristiche: \(error?.localizedDescription ?? "risposta non valida")."
             return
+        }
+
+        if service.uuid == Self.deviceInformationServiceUUID {
+            for characteristic in characteristics where characteristic.properties.contains(.read) {
+                peripheral.readValue(for: characteristic)
+            }
         }
 
         if service.uuid == Self.serviceUUID {
@@ -496,7 +524,40 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         }
 
         for characteristic in characteristics {
-            if characteristic.uuid == Self.heartRateMeasurementUUID {
+            let deviceInfoUUIDs: [CBUUID] = [
+            Self.modelNumberStringUUID,
+            Self.firmwareRevisionStringUUID,
+            Self.hardwareRevisionStringUUID,
+            Self.manufacturerNameStringUUID
+        ]
+        if deviceInfoUUIDs.contains(characteristic.uuid) {
+            guard let text = String(data: value, encoding: .utf8)?
+                .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines)),
+                  !text.isEmpty else { return }
+            switch characteristic.uuid {
+            case Self.modelNumberStringUUID:
+                deviceModelNumber = text
+                if text.localizedCaseInsensitiveContains("MG") {
+                    connectedPeripheralUsesWhoop5RR = true
+                    UserDefaults.standard.set(true, forKey: Self.preferredPeripheralIsWhoop5Key)
+                }
+            case Self.firmwareRevisionStringUUID:
+                firmwareRevision = text
+            case Self.hardwareRevisionStringUUID:
+                hardwareRevision = text
+                if text.localizedCaseInsensitiveContains("WG50") {
+                    connectedPeripheralUsesWhoop5RR = true
+                    UserDefaults.standard.set(true, forKey: Self.preferredPeripheralIsWhoop5Key)
+                }
+            case Self.manufacturerNameStringUUID:
+                manufacturerName = text
+            default:
+                break
+            }
+            return
+        }
+
+        if characteristic.uuid == Self.heartRateMeasurementUUID {
                 if characteristic.properties.contains(.notify) {
                     peripheral.setNotifyValue(true, for: characteristic)
                 }

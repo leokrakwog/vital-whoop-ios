@@ -3,6 +3,19 @@ import Combine
 import UniformTypeIdentifiers
 
 struct DeviceView: View {
+    private func infoRow(_ title: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(VITALTheme.muted)
+            Spacer()
+            Text(value)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+        }
+    }
+
     private func protocolCounter(_ title: String, value: Int) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("\(value)")
@@ -83,6 +96,29 @@ struct DeviceView: View {
                                         .padding(.vertical, 12)
                                 }
                                 .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                    if scanner.deviceModelNumber != nil ||
+                        scanner.firmwareRevision != nil ||
+                        scanner.hardwareRevision != nil ||
+                        scanner.manufacturerName != nil {
+                        Panel {
+                            SectionHeading(
+                                title: "Identità dispositivo",
+                                subtitle: "Informazioni standard del Device Information Service (180A)."
+                            )
+                            if let manufacturer = scanner.manufacturerName {
+                                infoRow("Produttore", value: manufacturer)
+                            }
+                            if let model = scanner.deviceModelNumber {
+                                infoRow("Modello", value: model)
+                            }
+                            if let hardware = scanner.hardwareRevision {
+                                infoRow("Revisione hardware", value: hardware)
+                            }
+                            if let firmware = scanner.firmwareRevision {
+                                infoRow("Firmware", value: firmware)
                             }
                         }
                     }
