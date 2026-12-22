@@ -522,7 +522,7 @@ final class HRVTimeDomainAnalyzerTests: XCTestCase {
         XCTAssertGreaterThan(result?.coefficientOfVariationPercent ?? 0, 0)
     }
 
-    func testCalculatesPNN20AndPNN50FromSuccessiveDifferences() {
+    func testCalculatesPRR20AndPRR50FromSuccessiveDifferences() {
         let samples = makeSamples(count: 300) { index in
             index.isMultiple(of: 2) ? 800 : 870
         }
