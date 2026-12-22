@@ -158,9 +158,10 @@ public actor DailySnapshotRepository {
         from start: Date? = nil,
         to end: Date? = nil,
         limit: Int = 1_000,
-        origin: DataOrigin? = nil
+        origin: DataOrigin? = nil,
+        deviceID: String? = nil
     ) async throws -> [RawBLEFrame] {
-        try database.rawFrames(from: start, to: end, limit: limit, origin: origin)
+        try database.rawFrames(from: start, to: end, limit: limit, origin: origin, deviceID: deviceID)
     }
 
     public func latestSamples(limit: Int = 100, origin: DataOrigin? = nil) async throws -> [PhysiologicalSample] {

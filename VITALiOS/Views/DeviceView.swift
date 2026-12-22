@@ -186,6 +186,56 @@ struct DeviceView: View {
                         }
                     }
                     Panel {
+                        SectionHeading(
+                            title: "Cattura diagnostica protocollo",
+                            subtitle: "Esporta frame storici WHOOP completi e validati per l'analisi del firmware."
+                        )
+                        Button {
+                            guard let deviceID = scanner.connectedDeviceIdentifier else { return }
+                            Task {
+                                await model.prepareWhoopProtocolCaptureExport(
+                                    deviceID: deviceID,
+                                    modelNumber: scanner.deviceModelNumber,
+                                    hardwareRevision: scanner.hardwareRevision,
+                                    firmwareRevision: scanner.firmwareRevision
+                                )
+                            }
+                        } label: {
+                            HStack {
+                                if model.isPreparingProtocolCapture {
+                                    ProgressView().tint(.black)
+                                } else {
+                                    Image(systemName: "waveform.path.ecg")
+                                }
+                                Text(model.isPreparingProtocolCapture ? "Preparazione cattura…" : "Esporta cattura protocollo WHOOP")
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(VITALTheme.accent)
+                        .foregroundStyle(.black)
+                        .disabled(model.isPreparingProtocolCapture || scanner.connectedDeviceIdentifier == nil)
+
+                        if let url = model.protocolCaptureExportURL {
+                            ShareLink(item: url, preview: SharePreview("VITAL WHOOP protocol capture")) {
+                                Label("Condividi cattura JSON", systemImage: "square.and.arrow.up")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(VITALTheme.accent)
+                        }
+                        Text(model.protocolCaptureStatus)
+                            .font(.system(size: 11))
+                            .foregroundStyle(VITALTheme.muted)
+                        Text("Include soltanto frame completi type 47/49/56 ricostruiti dalle notifiche salvate. Esclude i frame realtime type 40, HR/RR decodificati, campioni, seriale e identificativo Bluetooth del dispositivo. I frame storici raw possono comunque contenere dati fisiologici: condividi il file soltanto con chi deve analizzarli.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
+                    }
+                    Panel {
                         SectionHeading(title: "Simulatore locale", subtitle: "Genera campioni sintetici per verificare l'interfaccia senza il WHOOP.")
                         HStack(spacing: 8) {
                             Circle()

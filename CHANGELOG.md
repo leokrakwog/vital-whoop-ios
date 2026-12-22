@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.3 (build 22)
+
+- Adds a dedicated WHOOP protocol-capture JSON export reconstructed from the stored raw GATT notification fragments using the existing per-characteristic reassembler and frame CRC validation.
+- Includes only complete incoming protocol/history frames of types 47, 49 and 56, retaining exact frame bytes, channel UUID and receive time together with model/hardware/firmware revision metadata.
+- Explicitly excludes realtime type-40 HR/RR frames, decoded physiological samples, Bluetooth peripheral identifier and serial number from the dedicated capture archive.
+- Adds a device-scoped raw-notification query, a bounded capture size, capture summary counters for invalid/filtered/truncated frames, and tests for fragmented/interleaved channels, CRC failures and privacy exclusions.
+- The capture is receive-only: it does not initiate a session, write to the command characteristic, send ACKs or advance a cursor.
+
 ## 0.15.2 (build 21)
 
 - Adds an explicit historical decoding policy: `referenceBaseline` remains available for offline parser fixtures, while the CoreBluetooth receive path selects `opaqueOnly` for both type-47 records and type-49 metadata until target-firmware captures validate the layouts and command semantics.

@@ -35,6 +35,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var devices: [NearbyDevice] = []
     @Published private(set) var isScanning = false
     @Published private(set) var connectedDeviceName: String?
+    @Published private(set) var connectedDeviceIdentifier: String?
     @Published private(set) var heartRateBPM: Int?
     @Published private(set) var latestRRIntervals: [Double] = []
     @Published private(set) var latestHeartRateEvent: HeartRateNotificationEvent?
@@ -271,6 +272,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
 
     private func clearLiveState() {
         connectedDeviceName = nil
+        connectedDeviceIdentifier = nil
         heartRateBPM = nil
         latestRRIntervals = []
         latestHeartRateEvent = nil
@@ -389,6 +391,7 @@ extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
         connectedPeripheral = peripheral
         peripheral.delegate = self
         connectedDeviceName = peripheral.name ?? "WHOOP"
+        connectedDeviceIdentifier = peripheral.identifier.uuidString
         status = "Collegato. Ricerca servizi WHOOP, frequenza cardiaca e batteria…"
         serviceDiscoveryTimeoutTask?.cancel()
         serviceDiscoveryTimeoutTask = Task { [weak self] in

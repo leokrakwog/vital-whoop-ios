@@ -24,6 +24,7 @@
 - [x] Connection and GATT service-discovery timeouts with explicit status reporting.
 - [x] Discover the WHOOP 5 custom service and subscribe passively to its four documented notification channels when exposed.
 - [x] Preserve original custom-channel notification payloads locally before parsing.
+- [x] Export complete CRC-valid WHOOP history/protocol frames (types 47/49/56) reconstructed from per-channel saved BLE notifications, with firmware metadata and without type-40 HR/RR samples or device identifiers.
 - [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on the physical strap; the supplied firmware image contains an embedded `50.41.1.0` string, but the installed Device Information revision still needs to match.
 - [ ] Capture sanitized protocol fixtures from the user's own device.
 - [ ] Confirm notification sequence and fragment boundaries on firmware 50.41.1.0.
@@ -43,6 +44,7 @@
 - [x] Persist type-47 frames as raw records with the original GATT channel and phone receive time; exact retransmissions are deduplicated per device/channel.
 - [ ] Decode strap timestamps and typed R18/R20/R21/R26 fields on device after target-firmware fixtures validate offsets and layout semantics.
 - [x] Include historical records in portable archive schema v2 and preserve schema-v1 import compatibility.
+- [x] Add a dedicated, bounded protocol-capture export for incoming complete history/protocol frames; malformed and incomplete frames are not promoted to capture records.
 - [ ] Define retention, export-size limits and backup policies for long-term raw captures.
 
 ## Milestone 3 — validated analytics

@@ -473,7 +473,7 @@ final class SQLiteDatabase {
         return rows.first ?? 0
     }
 
-    func rawFrames(from start: Date?, to end: Date?, limit: Int, origin: DataOrigin?) throws -> [RawBLEFrame] {
+    func rawFrames(from start: Date?, to end: Date?, limit: Int, origin: DataOrigin?, deviceID: String? = nil) throws -> [RawBLEFrame] {
         let safeLimit = max(1, min(limit, 50_000))
         var clauses: [String] = []
         var bindings: [SQLiteValue] = []
@@ -488,6 +488,10 @@ final class SQLiteDatabase {
         if let origin {
             clauses.append("origin = ?")
             bindings.append(.text(origin.rawValue))
+        }
+        if let deviceID {
+            clauses.append("device_id = ?")
+            bindings.append(.text(deviceID))
         }
         bindings.append(.integer(Int64(safeLimit)))
         let whereClause = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")

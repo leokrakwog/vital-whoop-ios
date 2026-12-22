@@ -52,3 +52,8 @@ Applied schema version, migration name and application timestamp.
 - No raw-frame retention policy yet; storage size should be monitored once live collection is tested.
 - WHOOP 5 realtime packet type 40 is decoded into HR/RR samples. Type-47 records R18/R20/R21/R26 are structurally decoded and stored with their original complete frame. Event families and the WHOOP-specific offload state machine remain unimplemented. The checkpoint API is storage groundwork only.
 - The current iOS BLE path has not yet been validated against the physical WHOOP 5.0 firmware 50.41.1.0.
+
+
+## Protocol-capture export (no database schema change)
+
+VITAL reconstructs protocol captures on demand from the existing `raw_ble_frames` rows, grouped by the original GATT characteristic and replayed through the same bounded frame reassembler and CRC validation used during live reception. The dedicated JSON export contains only complete incoming packet types 47, 49 and 56 with their exact bytes, channel UUID and receive timestamp plus non-serial model/hardware/firmware metadata. It excludes realtime packet type 40, decoded physiological samples, the Bluetooth peripheral identifier and serial number. This export does not add a new SQLite table and does not change the main VITAL archive format.

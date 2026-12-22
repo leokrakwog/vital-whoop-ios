@@ -19,6 +19,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.
 - Passive subscriptions to the four documented WHOOP 5.0 notification channels when exposed by the peripheral. The separate command characteristic is never written.
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
+- Adds a dedicated protocol-capture JSON export reconstructed from saved BLE notification fragments. It includes complete CRC-valid type-47/49/56 frames with channel/timestamp and firmware metadata, while excluding type-40 HR/RR, decoded samples, Bluetooth device ID and serial number.
 - WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.
 - Offline/reference packet-47 structural parsers are available for documented R18/R20/R21/R26 layouts, with bounds-checked counts and synthetic tests. The live WHOOP receive path deliberately selects opaque-only policy until target-firmware captures validate those layouts; complete type-47 frames and their channel/receive-time provenance are stored without inferring the strap header.
 - Extends atomic historical-chunk commits to include typed records, raw frames, scalar samples and the opaque cursor in one transaction. Passive type-47 reception stores records without changing any cursor.
@@ -48,6 +49,10 @@ This validates platform-independent models, calculations, protocol-envelope chec
 GitHub Actions runs core tests on Ubuntu and builds an unsigned iOS IPA on a macOS 15 Intel runner (the successful CI build used Xcode 16.4). XcodeGen is installed by the workflow when missing. Obsolete runs for the same branch are cancelled to avoid a queue of redundant builds.
 
 Download the VITAL-unsigned-IPA artifact from a successful workflow run. The artifact is unsigned and cannot be installed on the iPhone as-is. Signing with a free Apple ID through Sideloadly is a separate step; free signing normally expires after seven days. A green core test job does not replace the Xcode build, and a successful Xcode build does not prove BLE compatibility with the physical WHOOP.
+
+## Release 0.15.3
+
+This maintenance milestone adds a dedicated protocol-capture export. It reconstructs complete CRC-valid incoming type-47/49/56 frames from the raw notification archive, preserves channel and receive-time provenance, and includes only non-serial device firmware metadata. Realtime type-40 HR/RR frames and decoded samples are excluded. It sends no commands or acknowledgements.
 
 ## Release 0.15.0
 

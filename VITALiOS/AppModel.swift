@@ -22,6 +22,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var dataExportURL: URL?
     @Published private(set) var isImportingArchive = false
     @Published private(set) var archiveImportStatus = "Nessun archivio importato."
+    @Published private(set) var isPreparingProtocolCapture = false
+    @Published private(set) var protocolCaptureExportURL: URL?
+    @Published private(set) var protocolCaptureStatus = "Nessuna cattura protocollare esportata."
 
     // The simulator is deliberately isolated from today's snapshot, real history,
     // persistence and readiness calculations.
@@ -487,6 +490,61 @@ final class AppModel: ObservableObject {
         } else {
             fiveMinuteHRV = nil
             fiveMinuteHRVStatus = "Servono ≥100 RR accettati, ≥80 coppie valide, ≥240 s di copertura, gap massimo 5 s e almeno 80% di RR accettati."
+        }
+    }
+
+    /// Exports complete CRC-validated WHOOP history/protocol frames (types 47, 49 and 56).
+    /// Type-40 live HR/RR frames and decoded physiological samples are excluded.
+    func prepareWhoopProtocolCaptureExport(
+        deviceID: String,
+        modelNumber: String?,
+        hardwareRevision: String?,
+        firmwareRevision: String?
+    ) async {
+        guard !isPreparingProtocolCapture else { return }
+        guard let repository else {
+            protocolCaptureStatus = "Database locale non disponibile."
+            return
+        }
+        let normalizedDeviceID = deviceID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedDeviceID.isEmpty else {
+            protocolCaptureStatus = "Dispositivo non valido: riconnetti il WHOOP."
+            return
+        }
+
+        isPreparingProtocolCapture = true
+        defer { isPreparingProtocolCapture = false }
+        protocolCaptureStatus = "Finalizzazione delle notifiche e ricostruzione dei frame…"
+        await flushPendingSave()
+
+        do {
+            let notifications = try await repository.rawFrames(
+                limit: 50_000, origin: .whoop, deviceID: normalizedDeviceID
+            )
+            let result = WhoopProtocolCaptureBuilder.build(
+                rawNotifications: notifications,
+                deviceID: normalizedDeviceID,
+                modelNumber: modelNumber,
+                hardwareRevision: hardwareRevision,
+                firmwareRevision: firmwareRevision,
+                appVersion: Self.archiveAppVersion
+            )
+            guard !result.archive.frames.isEmpty else {
+                protocolCaptureExportURL = nil
+                protocolCaptureStatus = "Nessun frame storico/protocollare completo trovato. La cattura viene creata solo dopo aver ricevuto notifiche WHOOP valide."
+                return
+            }
+
+            let data = try result.archive.jsonData()
+            let filename = "VITAL-WHOOP-protocol-capture-\\(Int(Date.now.timeIntervalSince1970)).json"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+            try data.write(to: url, options: .atomic)
+            protocolCaptureExportURL = url
+            let summary = result.archive.summary
+            protocolCaptureStatus = "Cattura pronta · \\(summary.includedFrames) frame type 47/49/56 · \\(summary.realtimeFramesExcluded) frame HR/RR type 40 esclusi · \\(summary.invalidFrames) frame non validi · \\(summary.truncatedFrames) oltre il limite esclusi."
+        } catch {
+            protocolCaptureExportURL = nil
+            protocolCaptureStatus = "Esportazione diagnostica non riuscita: \\(error.localizedDescription)"
         }
     }
 
