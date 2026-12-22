@@ -966,6 +966,9 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                             latestWhoopFrameSummary = "Storico R21 · \(recordID) · accel \(inertial.accelerometerSamples.count) · gyro \(inertial.gyroscopeSamples.count)"
                         case .r26(let optical):
                             latestWhoopFrameSummary = "Storico R26 · \(recordID) · \(optical.reconstructedRawSamples.count) codici ottici raw"
+                        case .ecg, .r22:
+                            // These reference-only layouts are never decoded on the live path.
+                            latestWhoopFrameSummary = "Storico type 47 · layout raw \(record.layout) · schema in attesa di fixture firmware · frame conservato"
                         case .opaque:
                             latestWhoopFrameSummary = "Storico type 47 · layout raw \(record.layout) · schema in attesa di fixture firmware · frame conservato"
                         }
