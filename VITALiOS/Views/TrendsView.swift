@@ -58,7 +58,7 @@ struct TrendsView: View {
                     }
                     Panel {
                         SectionHeading(
-                            title: "HRV · time domain (5 min)",
+                            title: "PRV · time domain (5 min)",
                             subtitle: "Statistiche sui soli intervalli RR accettati · finestra di 5 minuti"
                         )
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
