@@ -43,7 +43,7 @@ Applied schema version, migration name and application timestamp.
 
 ## Known limitations
 
-- No database backup/export interface yet.
+- Portable JSON archive export and validated non-destructive restore are implemented for snapshots, physiological samples and original BLE payloads.
 - No raw-frame retention policy yet; storage size should be monitored once live collection is tested.
-- No proprietary WHOOP records are currently captured or decoded.
+- WHOOP 5 realtime packet type 40 is decoded into HR/RR samples; historical type-47 records, event families and resumable offload remain unimplemented.
 - The current iOS BLE path has not yet been validated against the physical WHOOP 5.0 firmware 50.41.1.0.
