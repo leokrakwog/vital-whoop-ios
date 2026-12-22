@@ -10,12 +10,12 @@ import Foundation
 /// window and its minimum coverage/count gates are conservative VITAL engineering
 /// safeguards, not diagnostic criteria or WHOOP scoring rules.
 public struct HRVTimeDomainResult: Codable, Sendable, Equatable {
-    public let meanNNMilliseconds: Double
-    public let medianNNMilliseconds: Double
-    public let sdnnMilliseconds: Double
+    public let meanRRMilliseconds: Double
+    public let medianRRMilliseconds: Double
+    public let sdrrMilliseconds: Double
     public let rmssdMilliseconds: Double
-    public let pNN20Percent: Double
-    public let pNN50Percent: Double
+    public let pRR20Percent: Double
+    public let pRR50Percent: Double
     public let coefficientOfVariationPercent: Double
     public let intervalCount: Int
     public let rejectedIntervalCount: Int
@@ -149,8 +149,8 @@ public enum HRVTimeDomainAnalyzer {
         let rmssd = sqrt(meanSquaredDifference)
 
         let pairCount = Double(successiveDifferences.count)
-        let pNN20 = Double(successiveDifferences.filter { abs($0) > 20 }.count) / pairCount * 100
-        let pNN50 = Double(successiveDifferences.filter { abs($0) > 50 }.count) / pairCount * 100
+        let pRR20 = Double(successiveDifferences.filter { abs($0) > 20 }.count) / pairCount * 100
+        let pRR50 = Double(successiveDifferences.filter { abs($0) > 50 }.count) / pairCount * 100
 
         let sortedIntervals = acceptedIntervals.sorted()
         let midpoint = sortedIntervals.count / 2
@@ -166,12 +166,12 @@ public enum HRVTimeDomainAnalyzer {
         guard values.allSatisfy(\.isFinite) else { return nil }
 
         return HRVTimeDomainResult(
-            meanNNMilliseconds: mean,
-            medianNNMilliseconds: median,
-            sdnnMilliseconds: sdnn,
+            meanRRMilliseconds: mean,
+            medianRRMilliseconds: median,
+            sdrrMilliseconds: sdnn,
             rmssdMilliseconds: rmssd,
-            pNN20Percent: pNN20,
-            pNN50Percent: pNN50,
+            pRR20Percent: pNN20,
+            pRR50Percent: pNN50,
             coefficientOfVariationPercent: coefficientOfVariation,
             intervalCount: acceptedIntervals.count,
             rejectedIntervalCount: rejectedCount,
