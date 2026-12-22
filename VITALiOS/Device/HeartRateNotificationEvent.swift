@@ -26,3 +26,30 @@ struct HeartRateNotificationEvent: Equatable {
         self.rawPayload = rawPayload
     }
 }
+
+/// One raw WHOOP proprietary-channel GATT notification. The payload is retained
+/// exactly as received; it may be a fragment rather than a complete protocol frame.
+struct WhoopRawNotificationEvent: Equatable {
+    let id: UUID
+    let timestamp: Date
+    let deviceIdentifier: String
+    let serviceUUID: String
+    let characteristicUUID: String
+    let payload: Data
+
+    init(
+        id: UUID = UUID(),
+        timestamp: Date = .now,
+        deviceIdentifier: String,
+        serviceUUID: String,
+        characteristicUUID: String,
+        payload: Data
+    ) {
+        self.id = id
+        self.timestamp = timestamp
+        self.deviceIdentifier = deviceIdentifier
+        self.serviceUUID = serviceUUID
+        self.characteristicUUID = characteristicUUID
+        self.payload = payload
+    }
+}
