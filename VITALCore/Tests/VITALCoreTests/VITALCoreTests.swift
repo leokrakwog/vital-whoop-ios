@@ -913,6 +913,96 @@ final class SQLiteRepositoryTests: XCTestCase {
         XCTAssertEqual(frames, 1)
     }
 
+    func testHistoricalChunkAndOpaqueCursorCommitAtomicallyAndSurviveReopen() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let deviceID = "whoop-5-test"
+        let frameID = UUID()
+        let sample = PhysiologicalSample(
+            timestamp: timestamp,
+            kind: .heartRateBPM,
+            value: 72,
+            unit: "bpm",
+            origin: .whoop,
+            quality: .accepted,
+            deviceID: deviceID,
+            sourceFrameID: frameID
+        )
+        let matchingFrame = RawBLEFrame(
+            id: frameID,
+            receivedAt: timestamp,
+            deviceID: deviceID,
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            payload: Data([0xAA, 0x01]),
+            origin: .whoop
+        )
+        let otherDeviceFrame = RawBLEFrame(
+            receivedAt: timestamp,
+            deviceID: "another-device",
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            payload: Data([0x01]),
+            origin: .whoop
+        )
+        let simulatedSample = PhysiologicalSample(
+            timestamp: timestamp,
+            kind: .heartRateBPM,
+            value: 180,
+            unit: "bpm",
+            origin: .simulated,
+            quality: .simulated,
+            deviceID: deviceID
+        )
+        let cursor = Data([0x00, 0xFF, 0x10, 0x80, 0x00, 0x7F, 0x01, 0xFE])
+
+        do {
+            let repository = try DailySnapshotRepository(directoryURL: directory)
+            try await repository.commitSyncBatch(
+                deviceID: deviceID,
+                samples: [sample, simulatedSample],
+                rawFrames: [matchingFrame, otherDeviceFrame],
+                cursor: cursor,
+                committedAt: timestamp
+            )
+            let sampleCount = try await repository.sampleCount(origin: .whoop)
+            let frameCount = try await repository.rawFrameCount()
+            XCTAssertEqual(sampleCount, 1)
+            XCTAssertEqual(frameCount, 1)
+        }
+
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let optionalState = try await reopened.syncState(for: deviceID)
+        let state = try XCTUnwrap(optionalState)
+        XCTAssertEqual(state.deviceID, deviceID)
+        XCTAssertEqual(state.lastSeenAt, timestamp)
+        XCTAssertEqual(state.lastSyncAt, timestamp)
+        XCTAssertEqual(state.cursor, cursor)
+        XCTAssertEqual(state.updatedAt, timestamp)
+        let reopenedSampleCount = try await reopened.sampleCount(origin: .whoop)
+        let reopenedFrameCount = try await reopened.rawFrameCount()
+        XCTAssertEqual(reopenedSampleCount, 1)
+        XCTAssertEqual(reopenedFrameCount, 1)
+    }
+
+    func testSyncBatchRejectsEmptyDeviceID() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        do {
+            try await repository.commitSyncBatch(
+                deviceID: "  ",
+                samples: [],
+                rawFrames: [],
+                cursor: Data([0x01])
+            )
+            XCTFail("Expected an empty device ID to be rejected")
+        } catch let error as VITALStorageError {
+            XCTAssertEqual(error, .invalidValue("ID dispositivo vuoto"))
+        }
+    }
+
     func testArchiveImportDeduplicatesAndPreservesExistingDailySnapshots() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
