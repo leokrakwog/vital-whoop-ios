@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.0 (build 23)
+
+- Adds the WHOOP 5/MG command codec for the published CLIENT_HELLO frame, SEND_HISTORICAL_DATA (22), HISTORICAL_DATA_RESULT (23), response parsing and CRC-framed command construction.
+- Starts CLIENT_HELLO after all supported notification channels are subscribed; starts the history request only after the matching command response is accepted.
+- Reassembles and classifies type-49 START/END/COMPLETE metadata, while keeping type-47 layouts opaque pending firmware-matched fixtures.
+- Extracts HISTORY_END's original eight-byte token from frame offsets 21..<29 only when the bytes are fully inside the validated payload, before the CRC32 trailer.
+- Serializes historical records and metadata in receive order. END chunks, their complete raw boundary frame and the opaque token are committed atomically to SQLite before ACK 23 is written with response.
+- Uses a serialized command-write queue, response correlation, connection resets, a client-hello timeout and a historical transfer watchdog; adds manual history resync UI and chunk ACK counter.
+- Missing tokens, malformed END frames, database failures and GATT write errors never advance the strap with a speculative ACK. Unacknowledged data remains eligible for retransmission.
+- No trim, force-read-pointer, erase or undocumented high-frequency-sync maintenance commands are included.
+
 ## 0.15.3 (build 22)
 
 - Adds a dedicated WHOOP protocol-capture JSON export reconstructed from the stored raw GATT notification fragments using the existing per-characteristic reassembler and frame CRC validation.

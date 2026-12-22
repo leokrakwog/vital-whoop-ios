@@ -30,10 +30,11 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
     }
     func testMetadataClassificationRetainsRawPayload() throws {
         XCTAssertEqual(try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 1)).kind, .historyStart)
-        let payload = Array(0..<14).map(UInt8.init)
+        let payload = Array(0..<18).map(UInt8.init)
         let end = try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 2, payload: payload))
         XCTAssertEqual(end.kind, .historyEnd)
-        XCTAssertEqual(Array(end.rawPayload.prefix(14)), payload)
+        XCTAssertEqual(Array(end.rawPayload.prefix(18)), payload)
+        XCTAssertEqual(end.endAcknowledgementToken, Data(Array(10..<18).map(UInt8.init)))
         XCTAssertEqual(try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 3)).kind, .historyComplete)
     }
     func testOpaquePolicyPreservesType49CommandWithoutAssigningBoundaryMeaning() throws {
@@ -55,6 +56,12 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
 
     func testShortEndIsUnknown() throws {
         XCTAssertEqual(try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 2, payload: [1, 2, 3, 4])).kind, .unknown(2))
+        XCTAssertEqual(
+            try Whoop5HistoricalMetadataParser.parse(
+                makeFrame(type: 49, command: 2, payload: Array(0..<14).map(UInt8.init))
+            ).kind,
+            .unknown(2)
+        )
     }
     func testRejectsWrongTypeAndCorruptFrame() throws {
         let other = try makeFrame(type: 47, command: 1)

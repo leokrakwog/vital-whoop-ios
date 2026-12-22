@@ -24,22 +24,12 @@ struct VITALApp: App {
                     )
                 }
                 .onReceive(scanner.historicalRecordEvents) { event in
-                    model.ingestHistoricalRecord(
-                        event.record,
-                        deviceID: event.deviceIdentifier,
-                        serviceUUID: event.serviceUUID,
-                        characteristicUUID: event.characteristicUUID,
-                        receivedAt: event.receivedAt
-                    )
+                    model.enqueueHistoricalRecord(event)
                 }
                 .onReceive(scanner.historicalMetadataEvents) { event in
-                    model.ingestHistoricalMetadata(
-                        event.metadata,
-                        deviceID: event.deviceIdentifier,
-                        serviceUUID: event.serviceUUID,
-                        characteristicUUID: event.characteristicUUID,
-                        receivedAt: event.receivedAt
-                    )
+                    model.enqueueHistoricalMetadata(event) { token in
+                        scanner.acknowledgeHistoricalChunk(token)
+                    }
                 }
                 .onReceive(scanner.$latestWhoopRawNotification.compactMap { $0 }) { event in
                     model.ingestWhoopRawNotification(

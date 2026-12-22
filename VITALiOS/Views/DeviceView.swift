@@ -148,7 +148,7 @@ struct DeviceView: View {
                     }
                     if !scanner.whoopCharacteristics.isEmpty {
                         Panel {
-                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Ispezione GATT e notifiche passive · il canale comando non viene mai scritto")
+                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Canali di notifica e caratteristica comando del servizio GATT proprietario.")
                             ForEach(scanner.whoopCharacteristics, id: \.self) { uuid in
                                 HStack {
                                     Text(uuid)
@@ -163,7 +163,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Protocollo WHOOP 5",
-                            subtitle: "Ricezione passiva dei canali fd4b · i frame sono verificati CRC e conservati raw finché non validiamo i layout sul firmware del cinturino."
+                            subtitle: "Handshake WHOOP 5, richiesta storico e ACK per chunk dopo il commit SQLite. I layout fisiologici non ancora verificati restano raw."
                         )
                         HStack(spacing: 12) {
                             protocolCounter("Notifiche", value: scanner.whoopNotificationsReceived)
@@ -175,13 +175,30 @@ struct DeviceView: View {
                              : "Canali attivi: \(scanner.activeNotificationChannels.map { String($0.suffix(4)) }.joined(separator: " · "))")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(VITALTheme.muted)
+                        Text(scanner.whoopHistorySyncStatus)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(scanner.whoopHistorySyncReady ? VITALTheme.accent : VITALTheme.muted)
+                        HStack(spacing: 10) {
+                            Button {
+                                scanner.requestHistoricalSync()
+                            } label: {
+                                Label("Sincronizza storico WHOOP", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(VITALTheme.accent)
+                            .foregroundStyle(.black)
+                            .disabled(!scanner.whoopHistorySyncReady || scanner.isWhoopHistorySyncActive)
+
+                            Text("ACK \(scanner.acknowledgedHistoricalChunks)")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(VITALTheme.accent)
+                        }
                         if let summary = scanner.latestWhoopFrameSummary {
                             Text(summary)
                                 .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(VITALTheme.accent)
-                        } else {
-                            Text("In attesa di notifiche WHOOP. La presenza del servizio GATT non garantisce che il firmware invii dati senza una sessione applicativa.")
-                                .font(.system(size: 11))
                                 .foregroundStyle(VITALTheme.muted)
                         }
                     }

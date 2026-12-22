@@ -22,7 +22,8 @@
 - [x] Bounded automatic reconnect after the user explicitly selects a peripheral.
 - [x] Restore the selected peripheral after Bluetooth becomes available; explicit disconnect disables retries.
 - [x] Connection and GATT service-discovery timeouts with explicit status reporting.
-- [x] Discover the WHOOP 5 custom service and subscribe passively to its four documented notification channels when exposed.
+- [x] Discover the WHOOP 5 custom service, subscribe to its four notification channels and identify the command characteristic.
+- [x] Run CLIENT_HELLO only after all supported notification subscriptions are active; correlate its command response before enabling history sync.
 - [x] Preserve original custom-channel notification payloads locally before parsing.
 - [x] Export complete CRC-valid WHOOP history/protocol frames (types 47/49/56) reconstructed from per-channel saved BLE notifications, with firmware metadata and without type-40 HR/RR samples or device identifiers.
 - [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on the physical strap; the supplied firmware image contains an embedded `50.41.1.0` string, but the installed Device Information revision still needs to match.
@@ -38,9 +39,13 @@
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.
 - [x] Add a testable type-49 reference-baseline classifier and bounded START/END/COMPLETE chunk accumulator in VITALCore.
-- [x] Keep live type-47/type-49 device ingestion raw-only until packet layouts and boundary semantics are verified against the installed target firmware.
-- [ ] Enable type-49 START/END/COMPLETE classification and END-boundary chunk persistence on device only after sanitized firmware-matched captures validate the command values and metadata payload shape.
-- [ ] Connect the durable checkpoint API to a WHOOP-specific offload state machine only after command/ack semantics and target-firmware fixtures are verified.
+- [x] Keep type-47 historical payloads opaque on-device while enabling the documented type-49 START/END/COMPLETE transfer boundaries.
+- [x] Extract the exact eight-byte HISTORY_END token from raw bytes 21..<29 only when the entire token precedes the CRC32 trailer.
+- [x] Implement the normal history command flow: CLIENT_HELLO, SEND_HISTORICAL_DATA (22), and per-chunk HISTORICAL_DATA_RESULT (23).
+- [x] Serialize historical receive events and commit each END chunk, complete raw boundary frame and opaque token atomically in SQLite before sending ACK 23.
+- [x] Require a successful CoreBluetooth write-with-response completion for every command; hold or omit ACK on missing token, queue error or failed local commit.
+- [x] Add a history watchdog and a manual repeat-sync action; unacknowledged chunks remain replayable.
+- [ ] Verify the completed protocol state machine against sanitized captures from the user's physical WHOOP and the exact installed Device Information firmware revision.
 - [x] Persist type-47 frames as raw records with the original GATT channel and phone receive time; exact retransmissions are deduplicated per device/channel.
 - [ ] Decode strap timestamps and typed R18/R20/R21/R26 fields on device after target-firmware fixtures validate offsets and layout semantics.
 - [x] Include historical records in portable archive schema v2 and preserve schema-v1 import compatibility.

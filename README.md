@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.15.2
+## Current milestone — 0.16.0 (build 23)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -17,17 +17,20 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Broad BLE discovery fallback; devices advertising the WHOOP service or containing WHOOP in their name are ranked first.
 - Reads and displays standard Device Information Service manufacturer, model, hardware revision and firmware revision; serial number is not read or stored.
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.
-- Passive subscriptions to the four documented WHOOP 5.0 notification channels when exposed by the peripheral. The separate command characteristic is never written.
+- Subscribes to the four documented WHOOP 5.0 notification channels and uses the command characteristic for CLIENT_HELLO and the normal historical-read commands.
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - Adds a dedicated protocol-capture JSON export reconstructed from saved BLE notification fragments. It includes complete CRC-valid type-47/49/56 frames with channel/timestamp and firmware metadata, while excluding type-40 HR/RR, decoded samples, Bluetooth device ID and serial number.
 - WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.
 - Offline/reference packet-47 structural parsers are available for documented R18/R20/R21/R26 layouts, with bounds-checked counts and synthetic tests. The live WHOOP receive path deliberately selects opaque-only policy until target-firmware captures validate those layouts; complete type-47 frames and their channel/receive-time provenance are stored without inferring the strap header.
 - Extends atomic historical-chunk commits to include typed records, raw frames, scalar samples and the opaque cursor in one transaction. Passive type-47 reception stores records without changing any cursor.
 - Upgrades JSON archive to schema v2 with historical-record backup/restore while accepting schema-v1 archives without that field.
-- A testable type-49 reference-baseline classifier and bounded chunk accumulator exist in VITALCore. The live device pipeline currently preserves type-49 metadata raw-only; START/END/COMPLETE meanings are not applied until correlated with captures from the target firmware. No request, ACK, cursor advancement or other command is enabled.
-- No client hello, proprietary command sequence or historical offload request is enabled. The realtime type-40 decoder is tested synthetically; historical type-47/49 semantics remain gated behind raw-only device ingestion until sanitized captures confirm firmware 50.41.1.0.
-- Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads and device sync state.
-- Actor-isolated historical-sync storage foundation: raw frames, decoded samples and an opaque per-device cursor can be committed in one SQLite transaction; cursors are restored byte-for-byte and isolated by device. No WHOOP offload command is sent yet.
+- Implements the WHOOP 5 session and historical-read flow: CLIENT_HELLO, command 22 SEND_HISTORICAL_DATA, type-49 START/END/COMPLETE boundaries and command 23 per-chunk ACK.
+- Extracts the exact eight-byte HISTORY_END token from raw frame bytes 21..<29 only when all bytes precede the verified CRC32 trailer.
+- Serializes historical record/metadata events and commits each END-delimited chunk, the complete raw END frame and the opaque token atomically to SQLite before sending the ACK with GATT write-response confirmation.
+- Holds ACKs on missing tokens, malformed boundaries, database errors or Bluetooth write failures; unacknowledged chunks remain on the device for replay. A watchdog and a manual resync control are included.
+- Historical type-47 payload layouts remain opaque on-device until matched against a sanitized capture from the exact physical firmware revision; unverified optical/inertial data are not promoted to analytics.
+- Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads, typed historical records and device sync state.
+- See `docs/WHOOP_HISTORICAL_SYNC.md` for the protocol flow, safety conditions and open-source research references. No trim, force-read-pointer or erase commands are included.
 - Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.
 - Five-minute time-domain PRV analysis over one device's accepted RR stream; metrics are shown separately from readiness and clearly labelled as PPG-derived PRV rather than ECG-HRV. The metrics retain RR terminology until ectopic correction is implemented.
 - Portable JSON archive export and restore for persistent snapshots, physiological samples and raw BLE payloads, with iOS share/save/file-import actions. Imports deduplicate by day key and record UUID, preserving existing local data.

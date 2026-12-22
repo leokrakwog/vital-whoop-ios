@@ -48,6 +48,7 @@ final class AppModel: ObservableObject {
     private var pendingRawFrames: [RawBLEFrame] = []
     private var pendingHistoricalRecords: [StoredWhoopHistoricalRecord] = []
     private var historicalSyncAccumulators: [String: Whoop5HistoricalSyncAccumulator] = [:]
+    private var historicalIngestionTask: Task<Void, Never>?
     private var recentRRIntervals: [PhysiologicalSample] = []
     private var persistenceTask: Task<Void, Never>?
     private var simulatorTask: Task<Void, Never>?
@@ -178,6 +179,45 @@ final class AppModel: ObservableObject {
         queuePersistence(rawFrames: [frame])
     }
 
+    /// Serializes record and metadata handling in the exact order emitted by CoreBluetooth.
+    /// The END callback does not return until the database commit is complete.
+    func enqueueHistoricalRecord(_ event: WhoopHistoricalRecordNotificationEvent) {
+        let previous = historicalIngestionTask
+        historicalIngestionTask = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self else { return }
+            self.ingestHistoricalRecord(
+                event.record,
+                deviceID: event.deviceIdentifier,
+                serviceUUID: event.serviceUUID,
+                characteristicUUID: event.characteristicUUID,
+                receivedAt: event.receivedAt
+            )
+        }
+    }
+
+    /// Enqueues metadata behind all earlier type-47 records and invokes the supplied ACK
+    /// callback only after the END chunk, raw boundary frame and opaque token are committed.
+    func enqueueHistoricalMetadata(
+        _ event: WhoopHistoricalMetadataNotificationEvent,
+        acknowledge: @escaping (Data) -> Void
+    ) {
+        let previous = historicalIngestionTask
+        historicalIngestionTask = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self else { return }
+            if let token = await self.ingestHistoricalMetadata(
+                event.metadata,
+                deviceID: event.deviceIdentifier,
+                serviceUUID: event.serviceUUID,
+                characteristicUUID: event.characteristicUUID,
+                receivedAt: event.receivedAt
+            ) {
+                acknowledge(token)
+            }
+        }
+    }
+
     /// Stores one parsed type-47 record and keeps its complete frame/channel provenance.
     /// This passive receive path deliberately does not advance the historical-sync cursor.
     func ingestHistoricalRecord(
@@ -210,34 +250,36 @@ final class AppModel: ObservableObject {
         queuePersistence(historicalRecords: [stored])
     }
 
-    /// Persists staged type-47 records only after a validated END boundary.
-    /// No cursor is advanced and no acknowledgement is sent.
+    /// Processes a validated type-49 boundary and returns the original END token only
+    /// after the matching chunk is durable in SQLite. A missing token or failed commit means no ACK.
     func ingestHistoricalMetadata(
         _ metadata: Whoop5HistoricalMetadata,
         deviceID: String,
         serviceUUID: String,
         characteristicUUID: String,
         receivedAt: Date = .now
-    ) {
+    ) async -> Data? {
         let metadataFrame = RawBLEFrame(
             receivedAt: receivedAt, deviceID: deviceID,
             serviceUUID: serviceUUID, characteristicUUID: characteristicUUID,
             payload: Data(metadata.rawFrame), origin: .whoop
         )
-        // Preserve the complete validated metadata frame, not only its original
-        // BLE fragments. END and its records are flushed together below.
-        queuePersistence(rawFrames: [metadataFrame])
 
         var accumulator = historicalSyncAccumulators[deviceID] ?? Whoop5HistoricalSyncAccumulator()
         switch metadata.kind {
         case .historyStart:
             accumulator.begin()
             historicalSyncAccumulators[deviceID] = accumulator
-            storageStatus = "Storico WHOOP iniziato · accumulo chunk attivo, nessun comando inviato."
+            queuePersistence(rawFrames: [metadataFrame])
+            storageStatus = "Storico WHOOP iniziato · accumulo chunk attivo."
+            return nil
+
         case .historyEnd:
             guard let chunk = accumulator.end(metadataFrame: metadata.rawFrame) else {
-                storageStatus = "HISTORY_END ignorato: nessun HISTORY_START attivo."
-                return
+                queuePersistence(rawFrames: [metadataFrame])
+                historicalSyncAccumulators[deviceID] = accumulator
+                storageStatus = "HISTORY_END senza START valido: frame conservato, chunk non confermato."
+                return nil
             }
             historicalSyncAccumulators[deviceID] = accumulator
             let records = chunk.records.map { staged in
@@ -249,19 +291,59 @@ final class AppModel: ObservableObject {
                     record: staged.record
                 )
             }
-            queuePersistence(historicalRecords: records)
-            // END is the durability boundary for this receive-only chunk.
-            // Flush immediately so the metadata frame and its records share one transaction.
-            Task {
-                await self.flushPendingSave()
+
+            guard let token = metadata.endAcknowledgementToken, token.count == 8 else {
+                queuePersistence(rawFrames: [metadataFrame], historicalRecords: records)
+                await flushPendingSave()
+                storageStatus = "Chunk storico conservato senza ACK: HISTORY_END non contiene un token completo di 8 byte."
+                return nil
             }
+
+            // Drain earlier queued writes first. If anything remains queued after the flush,
+            // do not advance the strap: its unacknowledged chunk is safe to replay.
+            await flushPendingSave()
+            guard pendingSnapshot == nil, pendingSamples.isEmpty,
+                  pendingRawFrames.isEmpty, pendingHistoricalRecords.isEmpty else {
+                queuePersistence(rawFrames: [metadataFrame], historicalRecords: records)
+                await flushPendingSave()
+                storageStatus = "ACK sospeso: una scrittura SQLite precedente non è stata finalizzata."
+                return nil
+            }
+            guard let repository else {
+                storageStatus = "ACK sospeso: database SQLite non disponibile."
+                return nil
+            }
+
+            do {
+                try await repository.commitHistoricalSyncBatch(
+                    deviceID: deviceID,
+                    historicalRecords: records,
+                    rawFrames: [metadataFrame],
+                    cursor: token
+                )
+                storedRawFrameCount = try await repository.rawFrameCount()
+                storedHistoricalRecordCount = try await repository.historicalRecordCount()
+                storageStatus = "Chunk storico salvato atomicamente · \(records.count) record · token conservato · ACK autorizzato."
+                return token
+            } catch {
+                // Keep the entire chunk and boundary locally, but do not acknowledge it.
+                queuePersistence(rawFrames: [metadataFrame], historicalRecords: records)
+                await flushPendingSave()
+                storageStatus = "Commit del chunk fallito · nessun ACK inviato: \(error.localizedDescription)"
+                return nil
+            }
+
         case .historyComplete:
             accumulator.complete()
             historicalSyncAccumulators[deviceID] = accumulator
-            storageStatus = "Trasferimento storico completato dal dispositivo. Nessun ACK inviato."
+            queuePersistence(rawFrames: [metadataFrame])
+            await flushPendingSave()
+            storageStatus = "Trasferimento storico completato dal dispositivo."
+
         case .unknown:
-            break
+            queuePersistence(rawFrames: [metadataFrame])
         }
+        return nil
     }
 
     /// Compatibility entry point for callers that only have a spot HR value.
