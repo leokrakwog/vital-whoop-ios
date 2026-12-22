@@ -536,15 +536,15 @@ final class AppModel: ObservableObject {
             }
 
             let data = try result.archive.jsonData()
-            let filename = "VITAL-WHOOP-protocol-capture-\\(Int(Date.now.timeIntervalSince1970)).json"
+            let filename = "VITAL-WHOOP-protocol-capture-\(Int(Date.now.timeIntervalSince1970)).json"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
             try data.write(to: url, options: .atomic)
             protocolCaptureExportURL = url
             let summary = result.archive.summary
-            protocolCaptureStatus = "Cattura pronta · \\(summary.includedFrames) frame type 47/49/56 · \\(summary.realtimeFramesExcluded) frame HR/RR type 40 esclusi · \\(summary.invalidFrames) frame non validi · \\(summary.truncatedFrames) oltre il limite esclusi."
+            protocolCaptureStatus = "Cattura pronta · \(summary.includedFrames) frame type 47/49/56 · \(summary.realtimeFramesExcluded) frame HR/RR type 40 esclusi · \(summary.invalidFrames) frame non validi · \(summary.truncatedFrames) oltre il limite esclusi."
         } catch {
             protocolCaptureExportURL = nil
-            protocolCaptureStatus = "Esportazione diagnostica non riuscita: \\(error.localizedDescription)"
+            protocolCaptureStatus = "Esportazione diagnostica non riuscita: \(error.localizedDescription)"
         }
     }
 
