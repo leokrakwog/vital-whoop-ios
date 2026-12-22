@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 (build 16)
+
+- Adds an opaque, Codable per-device synchronization checkpoint model.
+- Adds actor-isolated APIs to read a device checkpoint and atomically commit one device's WHOOP samples, original raw frames and next cursor in a single SQLite transaction.
+- Stores cursors as Base64 only as a reversible SQLite representation; the public API exposes the original bytes without interpreting them.
+- Filters out simulated/imported data and records explicitly associated with another device from a WHOOP sync batch.
+- Adds persistence/reopen tests for cursor byte fidelity, raw-frame/sample durability, device isolation and invalid device IDs.
+- Does not send WHOOP commands, acknowledge historical chunks or enable type-47 decoding; those remain gated on verified target-firmware fixtures and protocol validation.
+
 ## 0.11.0 (build 15)
 
 - Adds a pure-Swift five-minute RR time-domain analyzer for RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR.
