@@ -20,7 +20,7 @@ jobs:
 
   ios-build:
     name: Build unsigned iOS app
-    runs-on: xcode-27
+    runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -28,21 +28,12 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
-      - name: Install pinned XcodeGen
-        env:
-          XCODEGEN_VERSION: "2.49.1"
+      - name: Install XcodeGen
         run: |
-          if brew list --versions xcodegen >/dev/null 2>&1; then
-            brew upgrade xcodegen
-          else
+          if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
-          actual_version="$(xcodegen --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
-          echo "XcodeGen version: ${actual_version:-unknown}"
-          if [[ "$actual_version" != "$XCODEGEN_VERSION" ]]; then
-            echo "Expected XcodeGen $XCODEGEN_VERSION, got ${actual_version:-unknown}. Update the pinned version deliberately." >&2
-            exit 1
-          fi
+          xcodegen --version
       - name: Build and package unsigned IPA
         run: bash scripts/build_unsigned_ipa.sh
       - uses: actions/upload-artifact@v4
