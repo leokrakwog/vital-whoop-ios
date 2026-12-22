@@ -138,7 +138,7 @@ public enum HRVTimeDomainAnalyzer {
             return partial + delta * delta
         } / Double(acceptedIntervals.count - 1)
         guard variance.isFinite, variance >= 0 else { return nil }
-        let sdnn = sqrt(variance)
+        let sdrr = sqrt(variance)
 
         let meanSquaredDifference = successiveDifferences.reduce(0.0) {
             $0 + $1 * $1
@@ -161,17 +161,17 @@ public enum HRVTimeDomainAnalyzer {
             median = sortedIntervals[midpoint]
         }
 
-        let coefficientOfVariation = sdnn / mean * 100
-        let values = [sdnn, rmssd, pNN20, pNN50, median, coefficientOfVariation]
+        let coefficientOfVariation = sdrr / mean * 100
+        let values = [sdrr, rmssd, pRR20, pRR50, median, coefficientOfVariation]
         guard values.allSatisfy(\.isFinite) else { return nil }
 
         return HRVTimeDomainResult(
             meanRRMilliseconds: mean,
             medianRRMilliseconds: median,
-            sdrrMilliseconds: sdnn,
+            sdrrMilliseconds: sdrr,
             rmssdMilliseconds: rmssd,
-            pRR20Percent: pNN20,
-            pRR50Percent: pNN50,
+            pRR20Percent: pRR20,
+            pRR50Percent: pRR50,
             coefficientOfVariationPercent: coefficientOfVariation,
             intervalCount: acceptedIntervals.count,
             rejectedIntervalCount: rejectedCount,
