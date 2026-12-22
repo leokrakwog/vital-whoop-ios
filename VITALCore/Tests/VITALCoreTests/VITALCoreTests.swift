@@ -1109,3 +1109,134 @@ final class SQLiteRepositoryTests: XCTestCase {
         XCTAssertEqual(first.samples.filter { $0.kind == .rrIntervalMilliseconds }.count, 4)
     }
 }
+
+
+final class Whoop5HistoricalRecordParserTests: XCTestCase {
+    private func put16(_ v: UInt16, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8(v >> 8)
+    }
+    private func put32(_ v: UInt32, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8((v >> 8) & 0xFF)
+        b[i + 2] = UInt8((v >> 16) & 0xFF); b[i + 3] = UInt8(v >> 24)
+    }
+    private func makeFrame(
+        layout: UInt8, length: Int, configure: (inout [UInt8]) -> Void = { _ in }
+    ) throws -> Whoop5Frame {
+        var b = [UInt8](repeating: 0, count: length)
+        b[8] = 47; b[9] = layout; b[10] = 0x80
+        put32(1_234, &b, 11); put32(1_700_000_000, &b, 15)
+        configure(&b)
+        let inner = Array(b[8..<(length - 4)])
+        b[0] = 0xAA; b[1] = 0x01; put16(UInt16(inner.count + 4), &b, 2)
+        put16(Whoop5FrameDecoder.crc16Modbus(Array(b[0..<6])), &b, 6)
+        put32(Whoop5FrameDecoder.crc32(inner), &b, length - 4)
+        return try Whoop5FrameDecoder.decode(b)
+    }
+
+    func testR18DecodesOnlyDeclaredRawRRWords() throws {
+        let frame = try makeFrame(layout: 18, length: 124) { b in
+            b[22] = 72; b[23] = 2
+            self.put16(1_024, &b, 24); self.put16(0, &b, 26); b[36] = 0x55
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(frame)
+        XCTAssertEqual(r.header?.recordIndex, 1_234)
+        XCTAssertEqual(r.header?.timestampSeconds, 1_700_000_000)
+        guard case .r18(let s) = r.payload else { return XCTFail("Expected R18") }
+        XCTAssertEqual(s.heartRateBPM, 72)
+        XCTAssertEqual(s.rrRawWords, [1_024, 0])
+        XCTAssertEqual(s.rrIntervalsMilliseconds, [1_000])
+        XCTAssertEqual(s.qualityFlagsRaw, 0x55)
+    }
+
+    func testR18RejectsRRCountAboveFour() throws {
+        let f = try makeFrame(layout: 18, length: 124) { b in b[23] = 5 }
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(f)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .invalidCount(layout: 18, field: "rrCount", actual: 5, maximum: 4))
+        }
+    }
+
+    func testR20UsesSlotCountAndKeepsSignedOpticalCodesRaw() throws {
+        let f = try makeFrame(layout: 20, length: 2_140) { b in
+            b[26] = 2
+            self.put32(UInt32(bitPattern: -100), &b, 47)
+            self.put32(200, &b, 51)
+            self.put32(300, &b, 247)
+            self.put32(UInt32(bitPattern: -400), &b, 251)
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(f)
+        guard case .r20(let blocks) = r.payload else { return XCTFail("Expected R20") }
+        XCTAssertEqual(blocks.count, 5)
+        XCTAssertEqual(blocks[0].samplesA, [-100, 200])
+        XCTAssertEqual(blocks[0].samplesB, [300, -400])
+        XCTAssertTrue(blocks[1].samplesA.isEmpty)
+    }
+
+    func testR20RejectsCountAboveFifty() throws {
+        let f = try makeFrame(layout: 20, length: 2_140) { b in b[26] = 51 }
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(f)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .invalidCount(layout: 20, field: "opticalSlotCount", actual: 51, maximum: 50))
+        }
+    }
+
+    func testR21KeepsAccelerometerAndGyroscopeCountsIndependent() throws {
+        let f = try makeFrame(layout: 21, length: 1_244) { b in
+            self.put16(2, &b, 24); self.put16(1, &b, 630)
+            self.put16(UInt16(bitPattern: -10), &b, 28)
+            self.put16(20, &b, 228); self.put16(30, &b, 428)
+            self.put16(40, &b, 30); self.put16(50, &b, 230); self.put16(60, &b, 430)
+            self.put16(70, &b, 640); self.put16(80, &b, 840); self.put16(90, &b, 1_040)
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(f)
+        guard case .r21(let imu) = r.payload else { return XCTFail("Expected R21") }
+        XCTAssertEqual(imu.accelerometerSamples, [
+            Whoop5IMUVector(x: -10, y: 20, z: 30),
+            Whoop5IMUVector(x: 40, y: 50, z: 60)
+        ])
+        XCTAssertEqual(imu.gyroscopeSamples, [Whoop5IMUVector(x: 70, y: 80, z: 90)])
+    }
+
+    func testR21RejectsAxisCountAboveOneHundred() throws {
+        let f = try makeFrame(layout: 21, length: 1_244) { b in self.put16(101, &b, 24) }
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(f)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .invalidCount(layout: 21, field: "accelerometerCount", actual: 101, maximum: 100))
+        }
+    }
+
+    func testR26ReconstructsRawBaseAndSignedDeltas() throws {
+        let f = try makeFrame(layout: 26, length: 88) { b in
+            self.put32(100_000, &b, 23)
+            self.put16(UInt16(bitPattern: 10), &b, 27)
+            self.put16(UInt16(bitPattern: -5), &b, 29)
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(f)
+        guard case .r26(let optical) = r.payload else { return XCTFail("Expected R26") }
+        XCTAssertEqual(optical.reconstructedRawSamples.count, 25)
+        XCTAssertEqual(optical.reconstructedRawSamples[0], 100_000)
+        XCTAssertEqual(optical.reconstructedRawSamples[1], 100_010)
+        XCTAssertEqual(optical.reconstructedRawSamples[2], 100_005)
+    }
+
+    func testUnknownAndLengthMismatchedLayoutsStayOpaque() throws {
+        let unknown = try makeFrame(layout: 19, length: 80)
+        let u = try Whoop5HistoricalRecordParser.parse(unknown)
+        XCTAssertNil(u.header); XCTAssertEqual(u.payload, .opaque)
+        let mismatch = try makeFrame(layout: 18, length: 125)
+        let m = try Whoop5HistoricalRecordParser.parse(mismatch)
+        XCTAssertNil(m.header); XCTAssertEqual(m.payload, .opaque)
+        XCTAssertEqual(m.rawFrame.count, 125)
+    }
+
+    func testRejectsWrongPacketTypeAndRevalidatesEnvelope() throws {
+        let live = try Whoop5FrameDecoder.decode([
+            0xAA, 0x01, 0x08, 0x00, 0x00, 0x01, 0xE6, 0x71,
+            0x23, 0x01, 0x91, 0x01, 0x36, 0x3E, 0x5C, 0x8D
+        ])
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(live)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .unsupportedPacketType(35))
+        }
+        var invalid = try makeFrame(layout: 18, length: 124).rawBytes
+        invalid[invalid.count - 1] ^= 1
+        let forged = Whoop5Frame(packetType: 47, sequence: 0, command: 18, payload: [], rawBytes: invalid)
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(forged))
+    }
+}

@@ -31,8 +31,9 @@
 ## Milestone 2 — historical data pipeline
 - [x] Validate the WHOOP 5 envelope and CRC16/CRC32; preserve raw fragments before interpretation.
 - [x] Keep fragment buffers independent per GATT notification channel.
-- [ ] Implement schema-driven type/sequence-specific record decoding using verified fixtures for the target firmware.
-- [ ] Decode historical record families with fixture tests for every supported version.
+- [x] Add strict structural parsing for documented packet-47 R18/R20/R21/R26 shapes, with exact-length and sample-count bounds and opaque fallback for unknown variants.
+- [ ] Activate each schema for the target firmware only after obtaining sanitized WHOOP 5.0 firmware 50.41.1.0 fixtures.
+- [ ] Validate R18/R20/R21/R26 and unknown-layout handling against sanitized captures from each supported firmware version; synthetic tests alone are not device validation.
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [ ] Connect the durable checkpoint API to a WHOOP-specific offload state machine only after command/ack semantics and target-firmware fixtures are verified; add idempotent record identity and duplicate protection.
 - [ ] Define retention, export and backup policies for raw captures.

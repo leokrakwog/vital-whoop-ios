@@ -133,3 +133,16 @@ References:
 ## Device Information Service asynchronous read handling — 2026-12-22
 
 CoreBluetooth characteristic discovery does not guarantee that `characteristic.value` is populated in the discovery callback. VITAL now schedules reads in `peripheral(_:didDiscoverCharacteristicsFor:error:)` and parses manufacturer, model, hardware and firmware UTF-8 values only in `peripheral(_:didUpdateValueFor:error:)`, after the read completes. The serial-number characteristic is not requested.
+
+
+## Historical packet-47 structural parser — 2026-12-22
+
+The current NOOP protocol reference identifies packet type 47 as historical data and byte 9 as the record-layout selector. For layouts R18/R20/R21/R26, the common header has a u32 record index at complete-frame byte 11 and Unix seconds at byte 15. The documented frame shapes are R18 124 bytes, R20 2,140 bytes, R21 1,244 bytes and R26 88 bytes. R20 has five fixed optical blocks with a per-slot valid count; R21 has independently bounded accelerometer and gyroscope counts; R26 carries one raw optical base plus 24 signed deltas. Unmapped optical/IMU metadata and scale values remain raw.
+
+VITAL now validates the complete packet-47 format-1 envelope and CRC again at the parser boundary, checks exact documented lengths before enabling typed layouts, and bounds-checks sample counts before reading arrays. Unknown layout IDs and known IDs with a different length remain opaque, preserving the full reassembled frame for future analysis. It does not infer wavelengths, optical calibration, SpO2, IMU physical scale, sleep stages or WHOOP scores. The Device diagnostics panel displays only structural metadata; these records do not yet feed analytics or the SQLite history store.
+
+Firmware boundary is important: the NOOP reference uses 50.42.1.0 as its common WHOOP 5/MG baseline. The repository separately documents an earlier 50.41.1.0 observation for standard HR-service R-R units, but that does not prove that the complete R18/R20/R21/R26 schemas are identical on 50.41.1.0. VITAL's parser tests are synthetic conformance tests for the documented shape, not hardware captures. Target-firmware activation remains gated on sanitized fixtures from the actual strap.
+
+Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md and https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL.md.
+
+License boundary: NOOP's LICENSE states that its original code and documentation are PolyForm Noncommercial 1.0.0, while protocol facts (IDs, framing and byte offsets) are factual wire observations that may be reused. VITAL has not copied NOOP source code; only the documented wire facts informed this independent Swift implementation.

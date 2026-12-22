@@ -656,6 +656,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
 
         let results = notificationPipeline.append(Array(value), characteristicUUID: characteristicUUID)
         var receivedLiveHeartRate = false
+        var receivedHistoricalRecord = false
         for result in results {
             switch result {
             case .success(let frame):
@@ -687,6 +688,30 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         whoopFrameErrors += 1
                         latestWhoopFrameSummary = "Frame type 40 valido come envelope, ma record HR/RR non decodificabile: \(error)"
                     }
+                } else if frame.packetType == 47 {
+                    receivedHistoricalRecord = true
+                    do {
+                        let record = try Whoop5HistoricalRecordParser.parse(frame)
+                        let recordID = record.header.map { "#\($0.recordIndex)" } ?? "indice non disponibile"
+                        switch record.payload {
+                        case .r18(let summary):
+                            latestWhoopFrameSummary = "Storico R18 · \(recordID) · HR \(summary.heartRateBPM) bpm · \(summary.rrRawWords.count) RR raw"
+                        case .r20(let blocks):
+                            let sampleCount = blocks.reduce(0) { $0 + $1.samplesA.count + $1.samplesB.count }
+                            latestWhoopFrameSummary = "Storico R20 · \(recordID) · 5 blocchi · \(sampleCount) codici ottici raw"
+                        case .r21(let inertial):
+                            latestWhoopFrameSummary = "Storico R21 · \(recordID) · accel \(inertial.accelerometerSamples.count) · gyro \(inertial.gyroscopeSamples.count)"
+                        case .r26(let optical):
+                            latestWhoopFrameSummary = "Storico R26 · \(recordID) · \(optical.reconstructedRawSamples.count) codici ottici raw"
+                        case .opaque:
+                            latestWhoopFrameSummary = "Storico type 47 · layout \(record.layout) · formato non mappato o lunghezza diversa · conservato raw"
+                        }
+                        status = "Record storico WHOOP riconosciuto strutturalmente. Valori grezzi, nessuna calibrazione o score dedotti."
+                    } catch {
+                        whoopFrameErrors += 1
+                        latestWhoopFrameSummary = "Record storico type 47 non decodificabile: \(error)"
+                        status = "Record storico conservato come notifica raw; schema non valido."
+                    }
                 } else {
                     latestWhoopFrameSummary = "Canale \(characteristicUUID.suffix(4)) · type \(frame.packetType) · seq \(frame.sequence) · cmd 0x\(String(frame.command, radix: 16, uppercase: true)) · \(frame.payload.count) B"
                 }
@@ -696,7 +721,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
             }
         }
 
-        if !results.isEmpty && !receivedLiveHeartRate {
+        if !results.isEmpty && !receivedLiveHeartRate && !receivedHistoricalRecord {
             status = "Notifiche WHOOP ricevute: \(whoopNotificationsReceived) · frame validi: \(whoopFramesDecoded) · errori: \(whoopFrameErrors). Nessun comando inviato."
         }
     }

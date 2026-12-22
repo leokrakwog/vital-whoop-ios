@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0 (build 17)
+
+- Adds strict, pure-Swift structural decoding for historical packet-47 layouts R18 (124 bytes), R20 (2,140 bytes), R21 (1,244 bytes) and R26 (88 bytes).
+- Revalidates the WHOOP envelope at the parser boundary, checks fixed lengths and bounds-checks R18/R20/R21 sample counts before reading arrays.
+- Retains raw RR words, optical codes, IMU vectors, metadata and the complete validated frame; no wavelength, optical calibration, IMU scale, sleep stage or clinical interpretation is inferred.
+- Unknown layouts and known layouts with a different frame length stay opaque instead of being forced through a possibly incompatible schema.
+- Adds deterministic tests for known field offsets, signed samples, counts, length mismatch, unknown layouts, CRC failures and unsupported packet types.
+- Displays recognized historical layout metadata in Device diagnostics without initiating a command or promoting raw values into analytics.
+- Uses the current protocol reference's 50.42.1.0 layout baseline as a research boundary; physical compatibility with target firmware 50.41.1.0 remains unverified.
+
 ## 0.12.0 (build 16)
 
 - Adds an opaque, Codable per-device synchronization checkpoint model.
