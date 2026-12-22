@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var storedRawFrameCount = 0
     @Published private(set) var shortTermHRV: HRVWindowResult?
     @Published private(set) var shortTermHRVStatus = "In attesa di almeno 30 intervalli RR validi."
+    @Published private(set) var fiveMinuteHRV: HRVTimeDomainResult?
+    @Published private(set) var fiveMinuteHRVStatus = "In attesa di una finestra RR di almeno 4 minuti."
     @Published private(set) var trainingLoadAnalysis: TrainingLoadAnalysis?
     @Published private(set) var trainingLoadStatus = "Imposta la FC massima per analizzare i dati HR reali."
     @Published private(set) var isPreparingExport = false
@@ -370,6 +372,14 @@ final class AppModel: ObservableObject {
             shortTermHRV = nil
             shortTermHRVStatus = "Servono almeno 30 intervalli RR accettati e una sequenza sufficientemente continua negli ultimi 120 secondi."
         }
+
+        if let result = HRVTimeDomainAnalyzer.analyze(samples: recentRRIntervals) {
+            fiveMinuteHRV = result
+            fiveMinuteHRVStatus = "Finestra \(Int(result.windowDurationSeconds.rounded())) s · \(result.intervalCount) RR accettati · qualità \(Int((result.acceptedFraction * 100).rounded()))% · \(result.rejectedIntervalCount) scartati."
+        } else {
+            fiveMinuteHRV = nil
+            fiveMinuteHRVStatus = "Servono ≥100 RR accettati, ≥80 coppie valide, ≥240 s di copertura, gap massimo 5 s e almeno 80% di RR accettati."
+        }
     }
 
     /// Flushes pending writes and creates a portable JSON archive in the temporary
@@ -396,7 +406,7 @@ final class AppModel: ObservableObject {
                 .filter { $0.origin.isPersistableUserData }
 
             let archive = VITALDataArchive(
-                appVersion: "0.9.0 (build 12)",
+                appVersion: "0.11.0 (build 14)",
                 snapshots: snapshots,
                 samples: samples,
                 rawFrames: frames
