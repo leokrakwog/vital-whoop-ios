@@ -176,21 +176,24 @@ final class AppModel: ObservableObject {
         characteristicUUID: String,
         receivedAt: Date = .now
     ) {
+        let envelope = Whoop5HistoricalRecordEnvelope(
+            record: record, receivedAt: receivedAt,
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID
+        )
         if var accumulator = historicalSyncAccumulators[deviceID], accumulator.isActive {
-            let staged = accumulator.append(record)
+            let staged = accumulator.append(envelope)
             historicalSyncAccumulators[deviceID] = accumulator
             if staged {
                 storageStatus = "Chunk storico in memoria · \(accumulator.stagedRecordCount) record · in attesa di HISTORY_END."
                 return
             }
-            storageStatus = "Chunk storico oltre il limite di sicurezza: record non riconosciuto come chunk completo."
+            storageStatus = "Chunk storico oltre il limite di sicurezza: chunk incompleto scartato."
+            return
         }
 
         let stored = StoredWhoopHistoricalRecord(
-            deviceID: deviceID,
-            receivedAt: receivedAt,
-            serviceUUID: serviceUUID,
-            characteristicUUID: characteristicUUID,
+            deviceID: deviceID, receivedAt: receivedAt,
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID,
             record: record
         )
         queuePersistence(historicalRecords: [stored])
@@ -205,6 +208,15 @@ final class AppModel: ObservableObject {
         characteristicUUID: String,
         receivedAt: Date = .now
     ) {
+        let metadataFrame = RawBLEFrame(
+            receivedAt: receivedAt, deviceID: deviceID,
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID,
+            payload: Data(metadata.rawFrame), origin: .whoop
+        )
+        // Preserve the complete validated metadata frame, not only its original
+        // BLE fragments. END and its records are flushed together below.
+        queuePersistence(rawFrames: [metadataFrame])
+
         var accumulator = historicalSyncAccumulators[deviceID] ?? Whoop5HistoricalSyncAccumulator()
         switch metadata.kind {
         case .historyStart:
@@ -217,27 +229,20 @@ final class AppModel: ObservableObject {
                 return
             }
             historicalSyncAccumulators[deviceID] = accumulator
-            guard let repository else {
-                storageStatus = "Chunk storico ricevuto ma database SQLite non disponibile."
-                return
-            }
-            let records = chunk.records.map {
+            let records = chunk.records.map { staged in
                 StoredWhoopHistoricalRecord(
                     deviceID: deviceID,
-                    receivedAt: receivedAt,
-                    serviceUUID: serviceUUID,
-                    characteristicUUID: characteristicUUID,
-                    record: $0
+                    receivedAt: staged.receivedAt,
+                    serviceUUID: staged.serviceUUID,
+                    characteristicUUID: staged.characteristicUUID,
+                    record: staged.record
                 )
             }
+            queuePersistence(historicalRecords: records)
+            // END is the durability boundary for this receive-only chunk.
+            // Flush immediately so the metadata frame and its records share one transaction.
             Task {
-                do {
-                    try await repository.save(historicalRecords: records)
-                    self.storedHistoricalRecordCount = try await repository.historicalRecordCount()
-                    self.storageStatus = "Chunk storico salvato · \(records.count) record · END conservato raw · nessun ACK/cursor avanzato."
-                } catch {
-                    self.storageStatus = "Errore salvataggio chunk storico: \(error.localizedDescription)"
-                }
+                await self.flushPendingSave()
             }
         case .historyComplete:
             accumulator.complete()

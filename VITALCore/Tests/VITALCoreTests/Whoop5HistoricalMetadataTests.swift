@@ -17,6 +17,17 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
     private func record(raw: [UInt8] = [0xAA, 0xBB]) -> Whoop5HistoricalRecord {
         Whoop5HistoricalRecord(layout: 0xFE, header: nil, payload: .opaque, rawFrame: raw)
     }
+    private func envelope(
+        raw: [UInt8] = [0xAA, 0xBB],
+        receivedAt: Date = Date(timeIntervalSince1970: 1_700_000_000),
+        serviceUUID: String = "FFF0",
+        characteristicUUID: String = "FFF1"
+    ) -> Whoop5HistoricalRecordEnvelope {
+        Whoop5HistoricalRecordEnvelope(
+            record: record(raw: raw), receivedAt: receivedAt,
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID
+        )
+    }
     func testMetadataClassificationRetainsRawPayload() throws {
         XCTAssertEqual(try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 1)).kind, .historyStart)
         let payload = Array(0..<14).map(UInt8.init)
@@ -37,21 +48,25 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
     }
     func testAccumulatorSupportsMultipleChunksAndOnlyEndsEmit() {
         var a = Whoop5HistoricalSyncAccumulator()
-        XCTAssertFalse(a.append(record()))
-        a.begin(); XCTAssertTrue(a.append(record(raw: [1, 2, 3]))); XCTAssertTrue(a.append(record(raw: [4, 5])))
+        XCTAssertFalse(a.append(envelope()))
+        a.begin(); XCTAssertTrue(a.append(envelope(raw: [1, 2, 3], receivedAt: Date(timeIntervalSince1970: 1_700_000_001), characteristicUUID: "FFF2"))); XCTAssertTrue(a.append(envelope(raw: [4, 5], receivedAt: Date(timeIntervalSince1970: 1_700_000_002), characteristicUUID: "FFF3")))
         let first = a.end(metadataFrame: [0xAA])
-        XCTAssertEqual(first?.records.count, 2); XCTAssertEqual(first?.endMetadataFrame, Data([0xAA]))
+        XCTAssertEqual(first?.records.count, 2)
+        XCTAssertEqual(first?.records[0].receivedAt, Date(timeIntervalSince1970: 1_700_000_001))
+        XCTAssertEqual(first?.records[0].characteristicUUID, "FFF2")
+        XCTAssertEqual(first?.records[1].characteristicUUID, "FFF3")
+        XCTAssertEqual(first?.endMetadataFrame, Data([0xAA]))
         XCTAssertTrue(a.isActive); XCTAssertEqual(a.stagedRecordCount, 0)
-        XCTAssertTrue(a.append(record(raw: [6])))
+        XCTAssertTrue(a.append(envelope(raw: [6])))
         XCTAssertEqual(a.end(metadataFrame: [0xBB])?.records.count, 1)
         a.complete(); XCTAssertFalse(a.isActive)
     }
     func testIncompleteAndOverflowChunksAreDiscarded() {
         var a = Whoop5HistoricalSyncAccumulator(maximumRecords: 1, maximumRawBytes: 4)
-        a.begin(); XCTAssertTrue(a.append(record(raw: [1, 2, 3])))
-        XCTAssertFalse(a.append(record(raw: [4, 5]))); XCTAssertFalse(a.isActive)
+        a.begin(); XCTAssertTrue(a.append(envelope(raw: [1, 2, 3])))
+        XCTAssertFalse(a.append(envelope(raw: [4, 5]))); XCTAssertFalse(a.isActive)
         XCTAssertNil(a.end(metadataFrame: [0xAA]))
-        a.begin(); XCTAssertTrue(a.append(record())); a.complete()
+        a.begin(); XCTAssertTrue(a.append(envelope())); a.complete()
         XCTAssertEqual(a.stagedRecordCount, 0)
     }
 }
