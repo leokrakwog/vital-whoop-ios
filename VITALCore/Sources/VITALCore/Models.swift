@@ -4,6 +4,11 @@ public enum DataOrigin: String, Codable, Sendable {
     case demo
     case whoop
     case imported
+    case simulated
+
+    public var isPersistableUserData: Bool {
+        self == .whoop || self == .imported
+    }
 }
 
 public enum ConfidenceLevel: String, Codable, Sendable {

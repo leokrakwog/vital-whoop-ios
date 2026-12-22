@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (build 5)
+
+- Replaces JSON snapshot persistence with a versioned SQLite database (`vital.sqlite`).
+- Adds schema migrations for daily snapshots, physiological samples, raw BLE frames and device sync state.
+- Automatically imports the previous `daily-snapshots.json` file once and keeps a `.migrated` backup.
+- Stores HR and RR observations as timestamped samples, preserving origin, quality, device ID, sequence and source-frame linkage.
+- Stores original standard Heart Rate Measurement BLE payloads as raw frames, with sample/frame commits grouped in one SQLite transaction.
+- Adds bounded read APIs for historical samples and raw frames.
+- Adds an isolated deterministic HR/RR simulator in the Device screen; simulated values are explicitly marked and rejected by the real-data repository.
+- Adds BLE notification event handoff from CoreBluetooth to the local ingestion pipeline.
+- Adds database migration, raw-frame round-trip and simulator-isolation tests.
+
 ## 0.2.2 (build 4)
 
 - Coalesces frequent BLE heart-rate updates into a bounded local-save batch (up to one snapshot write every 5 seconds while streaming).

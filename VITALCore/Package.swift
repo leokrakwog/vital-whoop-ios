@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [.library(name: "VITALCore", targets: ["VITALCore"])],
     targets: [
-        .target(name: "VITALCore"),
+        .systemLibrary(name: "CSQLite"),
+        .target(name: "VITALCore", dependencies: ["CSQLite"]),
         .testTarget(name: "VITALCoreTests", dependencies: ["VITALCore"])
     ]
 )

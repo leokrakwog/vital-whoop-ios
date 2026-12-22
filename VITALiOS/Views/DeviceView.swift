@@ -106,11 +106,64 @@ struct DeviceView: View {
                         }
                     }
                     Panel {
-                        SectionHeading(title: "Archivio locale")
+                        SectionHeading(title: "Simulatore locale", subtitle: "Genera campioni sintetici per verificare l'interfaccia senza il WHOOP.")
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(model.simulatorIsRunning ? VITALTheme.warning : VITALTheme.muted)
+                                .frame(width: 8, height: 8)
+                            Text(model.simulatorIsRunning ? "SIMULAZIONE ATTIVA · NON È UN WHOOP" : "SIMULATORE FERMO")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .tracking(0.7)
+                                .foregroundStyle(model.simulatorIsRunning ? VITALTheme.warning : VITALTheme.muted)
+                            Spacer()
+                            Text("\(model.simulatorPacketCount) pacchetti")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(VITALTheme.muted)
+                        }
+                        if let batch = model.simulatedBatch {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("\(batch.heartRateBPM)")
+                                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                                Text("BPM SIMULATI")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .tracking(0.8)
+                                    .foregroundStyle(VITALTheme.muted)
+                                Spacer()
+                                Text("\(batch.rrIntervalsMilliseconds.count) RR")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(VITALTheme.warning)
+                            }
+                        } else {
+                            Text("Il simulatore genera HR e intervalli RR sintetici. I campioni hanno origine SIMULATED e non vengono salvati nel database WHOOP né usati per la readiness.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(VITALTheme.muted)
+                        }
+                        Button {
+                            model.simulatorIsRunning ? model.stopSimulator() : model.startSimulator()
+                        } label: {
+                            Label(
+                                model.simulatorIsRunning ? "Ferma simulatore" : "Avvia simulatore",
+                                systemImage: model.simulatorIsRunning ? "stop.fill" : "play.fill"
+                            )
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(model.simulatorIsRunning ? VITALTheme.warning : VITALTheme.accent)
+                    }
+                    Panel {
+                        SectionHeading(title: "Archivio SQLite")
                         Text(model.storageStatus)
                             .font(.system(size: 12))
                             .foregroundStyle(VITALTheme.muted)
-                        Text("I dati reali vengono conservati sul dispositivo. I valori dimostrativi non vengono salvati nell'archivio WHOOP.")
+                        HStack(spacing: 14) {
+                            Label("\(model.storedSampleCount) campioni", systemImage: "waveform.path")
+                            Label("\(model.storedRawFrameCount) frame raw", systemImage: "internaldrive")
+                        }
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(VITALTheme.accent)
+                        Text("Sono conservati soltanto dati WHOOP o importati. Il simulatore è isolato e non contamina la cronologia reale.")
                             .font(.system(size: 11))
                             .foregroundStyle(VITALTheme.muted)
                     }
@@ -123,6 +176,9 @@ struct DeviceView: View {
                 .padding(18)
             }
         }
-        .onDisappear { scanner.stopScan() }
+        .onDisappear {
+            scanner.stopScan()
+            model.stopSimulator()
+        }
     }
 }

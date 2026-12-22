@@ -1,33 +1,108 @@
 import Foundation
 
-/// Local repository for daily snapshots. Records remain on-device and are keyed by calendar day.
+/// Actor-isolated local SQLite repository. Existing JSON snapshots are imported once
+/// during initialization and retained as a `.migrated` backup.
 public actor DailySnapshotRepository {
-    private let store: LocalJSONStore
-    private let storageKey = "daily-snapshots"
+    private let database: SQLiteDatabase
+    private let calendar: Calendar
 
-    public init(directoryURL: URL? = nil) throws {
-        self.store = try LocalJSONStore(directoryURL: directoryURL)
+    public init(directoryURL: URL? = nil, calendar: Calendar = .current) throws {
+        let resolvedDirectory: URL
+        if let directoryURL {
+            resolvedDirectory = directoryURL
+        } else {
+            let base = try FileManager.default.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            resolvedDirectory = base.appendingPathComponent("VITAL", isDirectory: true)
+        }
+        self.calendar = calendar
+        self.database = try SQLiteDatabase(directoryURL: resolvedDirectory)
     }
 
     public func allSnapshots() async throws -> [DailySnapshot] {
-        let values = try await store.load([DailySnapshot].self, key: storageKey) ?? []
-        return values.sorted { $0.date < $1.date }
+        try database.allSnapshots()
     }
 
-    /// Replaces the existing record for the same calendar day, otherwise appends it.
-    public func upsert(_ snapshot: DailySnapshot, calendar: Calendar = .current) async throws {
-        var values = try await allSnapshots()
-        let targetDay = calendar.startOfDay(for: snapshot.date)
-        if let index = values.firstIndex(where: { calendar.startOfDay(for: $0.date) == targetDay }) {
-            values[index] = snapshot
-        } else {
-            values.append(snapshot)
+    /// Replaces the existing record for the same calendar day, otherwise inserts it.
+    public func upsert(_ snapshot: DailySnapshot, calendar overrideCalendar: Calendar? = nil) async throws {
+        guard snapshot.origin.isPersistableUserData else { return }
+        let key = SQLiteDatabase.dayKey(for: snapshot.date, calendar: overrideCalendar ?? calendar)
+        try database.upsert(snapshot, dayKey: key)
+    }
+
+    /// Atomically stores one ingested batch. The snapshot, decoded samples and original
+    /// BLE notification frames either commit together or are all rolled back.
+    public func recordBatch(
+        snapshot: DailySnapshot?,
+        samples: [PhysiologicalSample],
+        rawFrames: [RawBLEFrame],
+        calendar overrideCalendar: Calendar? = nil
+    ) async throws {
+        let persistentSamples = samples.filter { $0.origin.isPersistableUserData && $0.value.isFinite }
+        let persistentFrames = rawFrames.filter { $0.origin.isPersistableUserData }
+        let persistentSnapshot = snapshot.flatMap { $0.origin.isPersistableUserData ? $0 : nil }
+        let dayKey = persistentSnapshot.map {
+            SQLiteDatabase.dayKey(for: $0.date, calendar: overrideCalendar ?? calendar)
         }
-        values.sort { $0.date < $1.date }
-        try await store.save(values, key: storageKey)
+        try database.recordBatch(
+            snapshot: persistentSnapshot,
+            dayKey: dayKey,
+            samples: persistentSamples,
+            rawFrames: persistentFrames
+        )
+    }
+
+    /// Persists decoded scalar samples. Simulated/demo samples are rejected at this boundary.
+    @discardableResult
+    public func save(samples: [PhysiologicalSample]) async throws -> Int {
+        let persistent = samples.filter { $0.origin.isPersistableUserData && $0.value.isFinite }
+        try database.save(samples: persistent)
+        return persistent.count
+    }
+
+    /// Persists original BLE notification bytes, never simulated frames.
+    @discardableResult
+    public func save(rawFrames: [RawBLEFrame]) async throws -> Int {
+        let persistent = rawFrames.filter { $0.origin.isPersistableUserData }
+        try database.save(rawFrames: persistent)
+        return persistent.count
+    }
+
+    public func sampleCount(origin: DataOrigin? = nil) async throws -> Int {
+        try database.sampleCount(origin: origin)
+    }
+
+    public func rawFrameCount() async throws -> Int {
+        try database.rawFrameCount()
+    }
+
+    public func rawFrames(
+        from start: Date? = nil,
+        to end: Date? = nil,
+        limit: Int = 1_000,
+        origin: DataOrigin? = nil
+    ) async throws -> [RawBLEFrame] {
+        try database.rawFrames(from: start, to: end, limit: limit, origin: origin)
+    }
+
+    public func latestSamples(limit: Int = 100, origin: DataOrigin? = nil) async throws -> [PhysiologicalSample] {
+        try database.latestSamples(limit: limit, origin: origin)
+    }
+
+    public func samples(
+        kind: PhysiologicalSampleKind,
+        from start: Date,
+        to end: Date,
+        origin: DataOrigin? = nil
+    ) async throws -> [PhysiologicalSample] {
+        try database.samples(kind: kind, from: start, to: end, origin: origin)
     }
 
     public func deleteAll() async throws {
-        try await store.save([DailySnapshot](), key: storageKey)
+        try database.deleteAll()
     }
 }

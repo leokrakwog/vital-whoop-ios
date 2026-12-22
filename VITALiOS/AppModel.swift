@@ -7,15 +7,24 @@ final class AppModel: ObservableObject {
     @Published private(set) var today: DailySnapshot
     @Published private(set) var baseline: PersonalBaseline
     @Published private(set) var history: [DailySnapshot]
-    @Published private(set) var storageStatus = "Preparazione archivio locale…"
+    @Published private(set) var storageStatus = "Preparazione database SQLite…"
+    @Published private(set) var storedSampleCount = 0
+    @Published private(set) var storedRawFrameCount = 0
+
+    // The simulator is deliberately isolated from today's snapshot, real history,
+    // persistence and readiness calculations.
+    @Published private(set) var simulatorIsRunning = false
+    @Published private(set) var simulatedBatch: SimulatedMeasurementBatch?
+    @Published private(set) var simulatedPacketCount = 0
 
     private let repository: DailySnapshotRepository?
 
-    // Coalesce high-frequency BLE updates into bounded persistence batches.
-    // The latest in-memory value remains immediately visible in the UI.
     private static let persistenceIntervalNanoseconds: UInt64 = 5_000_000_000
     private var pendingSnapshot: DailySnapshot?
+    private var pendingSamples: [PhysiologicalSample] = []
+    private var pendingRawFrames: [RawBLEFrame] = []
     private var persistenceTask: Task<Void, Never>?
+    private var simulatorTask: Task<Void, Never>?
 
     init() {
         let fixture = DemoFixtures.today()
@@ -27,10 +36,10 @@ final class AppModel: ObservableObject {
             self.repository = try DailySnapshotRepository()
         } catch {
             self.repository = nil
-            self.storageStatus = "Archivio locale non disponibile: \(error.localizedDescription)"
+            self.storageStatus = "Database locale non disponibile: \(error.localizedDescription)"
         }
 
-        Task { await restoreStoredSnapshots() }
+        Task { await restoreStoredData() }
     }
 
     var readiness: ReadinessResult {
@@ -45,53 +54,120 @@ final class AppModel: ObservableObject {
         history.allSatisfy { $0.origin == .demo }
     }
 
-    /// Ingests a validated live heart-rate notification. Demo values are never merged
-    /// into a real WHOOP snapshot; a new real record starts with missing fields as nil.
+    // MARK: - Real WHOOP ingestion
+
+    /// Records one accepted standard Heart Rate Measurement notification. The raw
+    /// GATT payload, decoded HR and all RR values share a frame ID for traceability.
+    func ingestLiveMeasurement(
+        heartRateBPM: Int,
+        rrIntervalsMilliseconds: [Double],
+        payload: Data,
+        deviceID: String,
+        timestamp: Date = .now
+    ) {
+        guard (25...240).contains(heartRateBPM) else { return }
+
+        let frame = RawBLEFrame(
+            receivedAt: timestamp,
+            deviceID: deviceID,
+            serviceUUID: "180D",
+            characteristicUUID: "2A37",
+            payload: payload,
+            origin: .whoop
+        )
+
+        var samples: [PhysiologicalSample] = [
+            PhysiologicalSample(
+                timestamp: timestamp,
+                kind: .heartRateBPM,
+                value: Double(heartRateBPM),
+                unit: "bpm",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: deviceID,
+                sourceFrameID: frame.id
+            )
+        ]
+
+        for (index, interval) in rrIntervalsMilliseconds.enumerated() {
+            let isPlausible = interval.isFinite && (300...2_000).contains(interval)
+            samples.append(
+                PhysiologicalSample(
+                    timestamp: timestamp,
+                    kind: .rrIntervalMilliseconds,
+                    value: interval,
+                    unit: "ms",
+                    origin: .whoop,
+                    quality: isPlausible ? .accepted : .rejected,
+                    deviceID: deviceID,
+                    sourceFrameID: frame.id,
+                    sequenceIndex: index
+                )
+            )
+        }
+
+        let calendar = Calendar.current
+        let todayStart = calendar.startOfDay(for: timestamp)
+        var snapshot: DailySnapshot
+        if today.origin == .whoop, calendar.isDate(today.date, inSameDayAs: timestamp) {
+            snapshot = today
+        } else {
+            snapshot = DailySnapshot(date: todayStart, origin: .whoop)
+        }
+        snapshot.latestHeartRateBPM = Double(heartRateBPM)
+        // RR notifications are archived as individual samples. They are not promoted
+        // to nightly HRV until a validated contiguous analysis window is available.
+
+        commit(snapshot)
+        queuePersistence(samples: samples, rawFrames: [frame])
+    }
+
+    /// Compatibility entry point for callers that only have a spot HR value.
+    /// A BPM-only value is deliberately not enough to create RR/HRV samples.
     func ingestLiveHeartRate(_ bpm: Int?) {
         guard let bpm, (25...240).contains(bpm) else { return }
-
         let calendar = Calendar.current
         let todayStart = calendar.startOfDay(for: .now)
         var snapshot: DailySnapshot
-
         if today.origin == .whoop, calendar.isDate(today.date, inSameDayAs: .now) {
             snapshot = today
         } else {
             snapshot = DailySnapshot(date: todayStart, origin: .whoop)
         }
-
         snapshot.latestHeartRateBPM = Double(bpm)
-
-        // No HRV here: a spot RR reading is not comparable with the nightly baseline.
-
         commit(snapshot)
     }
 
-    private func restoreStoredSnapshots() async {
+    // MARK: - Local database
+
+    private func restoreStoredData() async {
         guard let repository else {
             if storageStatus.hasPrefix("Preparazione") {
-                storageStatus = "Archivio locale non disponibile."
+                storageStatus = "Database locale non disponibile."
             }
             return
         }
 
         do {
-            let records = try await repository.allSnapshots().filter { $0.origin != .demo }
-            guard !records.isEmpty else {
-                storageStatus = "Archivio locale pronto · nessun dato WHOOP salvato."
-                return
+            let records = try await repository.allSnapshots().filter { $0.origin.isPersistableUserData }
+            let sampleCount = try await repository.sampleCount(origin: .whoop)
+            let rawCount = try await repository.rawFrameCount()
+            storedSampleCount = sampleCount
+            storedRawFrameCount = rawCount
+
+            if !records.isEmpty {
+                history = records
+                if let todayRecord = records.last(where: { Calendar.current.isDate($0.date, inSameDayAs: .now) }) {
+                    today = todayRecord
+                } else if today.origin == .demo {
+                    today = DailySnapshot(date: Calendar.current.startOfDay(for: .now), origin: .whoop)
+                }
+                baseline = BaselineCalculator.calculate(from: records, endingBefore: .now)
             }
 
-            history = records
-            if let todayRecord = records.last(where: { Calendar.current.isDate($0.date, inSameDayAs: .now) }) {
-                today = todayRecord
-            } else if today.origin == .demo {
-                today = DailySnapshot(date: Calendar.current.startOfDay(for: .now), origin: .whoop)
-            }
-            baseline = BaselineCalculator.calculate(from: records, endingBefore: .now)
-            storageStatus = "Archivio locale · \(records.count) giornate salvate."
+            storageStatus = "SQLite pronto · \(records.count) giornate · \(sampleCount) campioni · \(rawCount) frame raw."
         } catch {
-            storageStatus = "Errore lettura archivio: \(error.localizedDescription)"
+            storageStatus = "Errore lettura SQLite: \(error.localizedDescription)"
         }
     }
 
@@ -100,8 +176,8 @@ final class AppModel: ObservableObject {
 
         let calendar = Calendar.current
         let targetDay = calendar.startOfDay(for: snapshot.date)
-        if snapshot.origin != .demo {
-            history.removeAll { $0.origin == .demo }
+        if snapshot.origin.isPersistableUserData {
+            history.removeAll { !$0.origin.isPersistableUserData }
         }
         if let index = history.firstIndex(where: { calendar.startOfDay(for: $0.date) == targetDay }) {
             history[index] = snapshot
@@ -111,32 +187,26 @@ final class AppModel: ObservableObject {
         history.sort { $0.date < $1.date }
         baseline = BaselineCalculator.calculate(from: history, endingBefore: .now)
 
+        guard snapshot.origin.isPersistableUserData else { return }
+        queuePersistence(snapshot: snapshot)
+    }
+
+    private func queuePersistence(
+        snapshot: DailySnapshot? = nil,
+        samples: [PhysiologicalSample] = [],
+        rawFrames: [RawBLEFrame] = []
+    ) {
         guard repository != nil else {
-            storageStatus = "Dato ricevuto, ma archivio locale non disponibile."
+            storageStatus = "Dati acquisiti, ma database SQLite non disponibile."
             return
         }
 
-        schedulePersistence(of: snapshot)
-    }
-
-    /// Flushes the latest coalesced snapshot. Called when the app leaves the active
-    /// state so the short batching window does not unnecessarily delay background saves.
-    func flushPendingSave() async {
-        persistenceTask?.cancel()
-        persistenceTask = nil
-        guard let snapshot = pendingSnapshot else { return }
-        pendingSnapshot = nil
-        await persist(snapshot)
-    }
-
-    private func schedulePersistence(of snapshot: DailySnapshot) {
-        pendingSnapshot = snapshot
-        storageStatus = "Dato acquisito · salvataggio locale in coda…"
-
-        // Keep one timer alive while readings continue to arrive. New readings replace
-        // the pending value, so the repository receives the newest snapshot at most
-        // once per interval instead of rewriting the JSON file for every BLE packet.
+        if let snapshot { pendingSnapshot = snapshot }
+        pendingSamples.append(contentsOf: samples.filter { $0.origin.isPersistableUserData })
+        pendingRawFrames.append(contentsOf: rawFrames.filter { $0.origin.isPersistableUserData })
+        storageStatus = "Dati acquisiti · scrittura SQLite in coda…"
         guard persistenceTask == nil else { return }
+
         persistenceTask = Task { [weak self] in
             do {
                 try await Task.sleep(nanoseconds: Self.persistenceIntervalNanoseconds)
@@ -144,24 +214,72 @@ final class AppModel: ObservableObject {
                 return
             }
             guard let self else { return }
-            // Release the timer reference before flushing so flushPendingSave does not
-            // cancel the task that is currently executing it.
             self.persistenceTask = nil
             await self.flushPendingSave()
         }
     }
 
-    private func persist(_ snapshot: DailySnapshot) async {
+    /// Flushes the queued snapshot, decoded samples and original frames atomically.
+    /// Called by the scene lifecycle and by the coalescing timer.
+    func flushPendingSave() async {
+        persistenceTask?.cancel()
+        persistenceTask = nil
+
+        guard pendingSnapshot != nil || !pendingSamples.isEmpty || !pendingRawFrames.isEmpty else { return }
         guard let repository else {
-            storageStatus = "Dato ricevuto, ma archivio locale non disponibile."
+            storageStatus = "Dati in coda, ma database SQLite non disponibile."
             return
         }
 
+        let snapshot = pendingSnapshot
+        let samples = pendingSamples
+        let frames = pendingRawFrames
+        pendingSnapshot = nil
+        pendingSamples.removeAll(keepingCapacity: true)
+        pendingRawFrames.removeAll(keepingCapacity: true)
+
         do {
-            try await repository.upsert(snapshot)
-            storageStatus = "Archivio locale aggiornato · \(history.count) giornate."
+            try await repository.recordBatch(snapshot: snapshot, samples: samples, rawFrames: frames)
+            storedSampleCount = try await repository.sampleCount(origin: .whoop)
+            storedRawFrameCount = try await repository.rawFrameCount()
+            storageStatus = "SQLite aggiornato · \(history.filter { $0.origin.isPersistableUserData }.count) giornate · \(storedSampleCount) campioni · \(storedRawFrameCount) frame raw."
         } catch {
-            storageStatus = "Errore salvataggio: \(error.localizedDescription)"
+            // Preserve the unsaved batch and retry on the next flush; newer snapshots win.
+            if pendingSnapshot == nil { pendingSnapshot = snapshot }
+            pendingSamples.insert(contentsOf: samples, at: 0)
+            pendingRawFrames.insert(contentsOf: frames, at: 0)
+            storageStatus = "Errore salvataggio SQLite: \(error.localizedDescription) · dati mantenuti in coda."
         }
+    }
+
+    // MARK: - Isolated simulator
+
+    func startSimulator() {
+        guard simulatorTask == nil else { return }
+        simulatorIsRunning = true
+        simulatorPacketCount = 0
+        simulatorTask = Task { [weak self] in
+            var sequence = 0
+            while !Task.isCancelled {
+                guard let self else { break }
+                self.simulatedBatch = PhysiologicalSampleSimulator.makeBatch(sequence: sequence)
+                self.simulatorPacketCount += 1
+                sequence += 1
+                do {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                } catch {
+                    break
+                }
+            }
+            guard let self else { return }
+            self.simulatorTask = nil
+            self.simulatorIsRunning = false
+        }
+    }
+
+    func stopSimulator() {
+        simulatorTask?.cancel()
+        simulatorTask = nil
+        simulatorIsRunning = false
     }
 }

@@ -232,3 +232,155 @@ final class DailySnapshotRepositoryTests: XCTestCase {
         XCTAssertEqual(stored.first?.date, secondDate)
     }
 }
+
+final class SQLiteRepositoryTests: XCTestCase {
+    private func temporaryDirectory() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("VITALSQLiteTests-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    func testSQLitePersistsSamplesAndRawFramesButRejectsSimulation() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let frameID = UUID()
+        let realSample = PhysiologicalSample(
+            timestamp: timestamp,
+            kind: .heartRateBPM,
+            value: 72,
+            unit: "bpm",
+            origin: .whoop,
+            quality: .accepted,
+            deviceID: "test-device",
+            sourceFrameID: frameID
+        )
+        let demoSample = PhysiologicalSample(
+            timestamp: timestamp,
+            kind: .heartRateBPM,
+            value: 99,
+            unit: "bpm",
+            origin: .simulated,
+            quality: .simulated,
+            deviceID: PhysiologicalSampleSimulator.deviceID
+        )
+        let realFrame = RawBLEFrame(
+            id: frameID,
+            receivedAt: timestamp,
+            deviceID: "test-device",
+            serviceUUID: "180D",
+            characteristicUUID: "2A37",
+            payload: Data([0x00, 0x48]),
+            origin: .whoop
+        )
+        let demoFrame = RawBLEFrame(
+            receivedAt: timestamp,
+            deviceID: "simulator",
+            serviceUUID: "180D",
+            characteristicUUID: "2A37",
+            payload: Data([0x00, 0x63]),
+            origin: .simulated
+        )
+
+        let savedSamples = try await repository.save(samples: [realSample, demoSample])
+        let savedFrames = try await repository.save(rawFrames: [realFrame, demoFrame])
+        let whoopSampleCount = try await repository.sampleCount(origin: .whoop)
+        let simulatedSampleCount = try await repository.sampleCount(origin: .simulated)
+        let rawFrameCount = try await repository.rawFrameCount()
+        XCTAssertEqual(savedSamples, 1)
+        XCTAssertEqual(savedFrames, 1)
+        XCTAssertEqual(whoopSampleCount, 1)
+        XCTAssertEqual(simulatedSampleCount, 0)
+        XCTAssertEqual(rawFrameCount, 1)
+
+        let stored = try await repository.samples(
+            kind: .heartRateBPM,
+            from: timestamp.addingTimeInterval(-1),
+            to: timestamp.addingTimeInterval(1),
+            origin: .whoop
+        )
+        XCTAssertEqual(stored.count, 1)
+        XCTAssertEqual(stored.first?.value, 72)
+        XCTAssertEqual(stored.first?.sourceFrameID, frameID)
+
+        let storedFrames = try await repository.rawFrames(origin: .whoop)
+        XCTAssertEqual(storedFrames.count, 1)
+        XCTAssertEqual(storedFrames.first?.id, frameID)
+        XCTAssertEqual(storedFrames.first?.payload, Data([0x00, 0x48]))
+    }
+
+    func testRecordBatchAtomicallyStoresSnapshotSamplesAndFrame() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let frameID = UUID()
+        let snapshot = DailySnapshot(date: timestamp, latestHeartRateBPM: 68, origin: .whoop)
+        let sample = PhysiologicalSample(
+            timestamp: timestamp,
+            kind: .heartRateBPM,
+            value: 68,
+            unit: "bpm",
+            origin: .whoop,
+            quality: .accepted,
+            deviceID: "test-device",
+            sourceFrameID: frameID
+        )
+        let frame = RawBLEFrame(
+            id: frameID,
+            receivedAt: timestamp,
+            deviceID: "test-device",
+            serviceUUID: "180D",
+            characteristicUUID: "2A37",
+            payload: Data([0x00, 0x44]),
+            origin: .whoop
+        )
+
+        try await repository.recordBatch(snapshot: snapshot, samples: [sample], rawFrames: [frame])
+
+        let snapshots = try await repository.allSnapshots()
+        let samples = try await repository.sampleCount(origin: .whoop)
+        let frames = try await repository.rawFrameCount()
+        XCTAssertEqual(snapshots.count, 1)
+        XCTAssertEqual(samples, 1)
+        XCTAssertEqual(frames, 1)
+    }
+
+    func testLegacyJSONSnapshotsAreMigratedAndPreservedAsBackup() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let snapshot = DailySnapshot(
+            date: Date(timeIntervalSince1970: 1_700_000_000),
+            latestHeartRateBPM: 71,
+            origin: .whoop
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let legacyURL = directory.appendingPathComponent("daily-snapshots.json")
+        try encoder.encode([snapshot]).write(to: legacyURL)
+
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        let restored = try await repository.allSnapshots()
+
+        XCTAssertEqual(restored.count, 1)
+        XCTAssertEqual(restored.first?.latestHeartRateBPM, 71)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("vital.sqlite").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("daily-snapshots.json.migrated").path))
+    }
+
+    func testSimulatorProducesDeterministicExplicitlySimulatedSamples() {
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let first = PhysiologicalSampleSimulator.makeBatch(at: timestamp, sequence: 12)
+        let second = PhysiologicalSampleSimulator.makeBatch(at: timestamp, sequence: 12)
+
+        XCTAssertEqual(first.timestamp, second.timestamp)
+        XCTAssertEqual(first.heartRateBPM, second.heartRateBPM)
+        XCTAssertEqual(first.rrIntervalsMilliseconds, second.rrIntervalsMilliseconds)
+        XCTAssertTrue((25...240).contains(first.heartRateBPM))
+        XCTAssertEqual(first.samples.count, 5)
+        XCTAssertTrue(first.samples.allSatisfy { $0.origin == .simulated && $0.quality == .simulated })
+        XCTAssertEqual(first.samples.filter { $0.kind == .rrIntervalMilliseconds }.count, 4)
+    }
+}

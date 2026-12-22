@@ -13,3 +13,14 @@ xcuserdata/
 secrets.*
 VITAL.xcodeproj/
 .build/
+
+# Local physiological data and SQLite sidecars — never commit these.
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.wal
+*.shm
+daily-snapshots*.json
+*.blecapture
+*.rawcapture

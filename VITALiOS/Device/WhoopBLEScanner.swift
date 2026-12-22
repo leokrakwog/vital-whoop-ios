@@ -24,6 +24,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var connectedDeviceName: String?
     @Published private(set) var heartRateBPM: Int?
     @Published private(set) var latestRRIntervals: [Double] = []
+    @Published private(set) var latestHeartRateEvent: HeartRateNotificationEvent?
     @Published private(set) var batteryPercentage: Int?
     @Published private(set) var whoopCharacteristics: [String] = []
 
@@ -215,6 +216,7 @@ extension WhoopBLEScanner: CBCentralManagerDelegate {
         connectedDeviceName = nil
         heartRateBPM = nil
         latestRRIntervals = []
+        latestHeartRateEvent = nil
         batteryPercentage = nil
         whoopCharacteristics = []
         if timedOutConnectionID == peripheral.identifier {
@@ -276,7 +278,14 @@ extension WhoopBLEScanner: CBPeripheralDelegate {
                 }
                 heartRateBPM = measurement.heartRateBPM
                 latestRRIntervals = measurement.rrIntervalsMilliseconds
-                status = "Collegato: HR live ricevuto tramite servizio Bluetooth standard."
+                latestHeartRateEvent = HeartRateNotificationEvent(
+                    timestamp: .now,
+                    deviceIdentifier: peripheral.identifier.uuidString,
+                    heartRateBPM: measurement.heartRateBPM,
+                    rrIntervalsMilliseconds: measurement.rrIntervalsMilliseconds,
+                    rawPayload: value
+                )
+                status = "Collegato: HR/RR live ricevuti tramite servizio Bluetooth standard."
             } catch {
                 status = "Misurazione HR ricevuta ma non decodificabile."
             }

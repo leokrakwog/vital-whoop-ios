@@ -11,9 +11,18 @@ struct VITALApp: App {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(scanner)
-                .onReceive(scanner.$heartRateBPM) { model.ingestLiveHeartRate($0) }
+                .onReceive(scanner.$latestHeartRateEvent.compactMap { $0 }) { event in
+                    model.ingestLiveMeasurement(
+                        heartRateBPM: event.heartRateBPM,
+                        rrIntervalsMilliseconds: event.rrIntervalsMilliseconds,
+                        payload: event.rawPayload,
+                        deviceID: event.deviceIdentifier,
+                        timestamp: event.timestamp
+                    )
+                }
                 .onChange(of: scenePhase) { phase in
                     guard phase != .active else { return }
+                    model.stopSimulator()
                     Task { await model.flushPendingSave() }
                 }
                 .preferredColorScheme(.dark)
