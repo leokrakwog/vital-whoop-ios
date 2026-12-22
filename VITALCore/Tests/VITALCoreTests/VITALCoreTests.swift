@@ -509,7 +509,7 @@ final class HRVTimeDomainAnalyzerTests: XCTestCase {
 
         XCTAssertNotNil(result)
         XCTAssertEqual(result?.meanRRMilliseconds ?? 0, 805, accuracy: 0.001)
-        XCTAssertEqual(result?.medianNNMilliseconds ?? 0, 805, accuracy: 0.001)
+        XCTAssertEqual(result?.medianRRMilliseconds ?? 0, 805, accuracy: 0.001)
         XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
         XCTAssertEqual(result?.pRR20Percent ?? -1, 0, accuracy: 0.001)
         XCTAssertEqual(result?.pRR50Percent ?? -1, 0, accuracy: 0.001)
