@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0 (build 14)
+
+- Adds a pure-Swift five-minute RR time-domain analyzer for RMSSD, SDNN, pNN20, pNN50, mean/median RR and CVNN.
+- Enforces one-device isolation, at least 240 seconds of observed span, 100 accepted intervals, 80 valid successive pairs, at least 80% accepted intervals and a five-second adjacency gap limit.
+- Rejected or implausible intervals break successive-pair calculations; no ectopic-beat interpolation is claimed.
+- Adds the metrics to Trends, labelled as PPG-derived PRV and explicitly excluded from Recovery/Readiness.
+- Adds deterministic tests for known vectors, pNN thresholds, gaps, rejected beats, device isolation and configuration validation.
+
 ## 0.10.0 (build 13)
 
 - Reads the standard Device Information Service (0x180A): manufacturer, model number, hardware revision and firmware revision.
