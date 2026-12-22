@@ -146,3 +146,12 @@ Firmware boundary is important: the NOOP reference uses 50.42.1.0 as its common 
 Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md and https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL.md.
 
 License boundary: NOOP's LICENSE states that its original code and documentation are PolyForm Noncommercial 1.0.0, while protocol facts (IDs, framing and byte offsets) are factual wire observations that may be reused. VITAL has not copied NOOP source code; only the documented wire facts informed this independent Swift implementation.
+
+
+## WHOOP 5.0 firmware image inspection — 50.41.1.0
+
+The user supplied MAVERICK-50.41.1.0.zbin(2).zip. The ZIP contains one file, maverick-50.41.1.0.zbin, 1,152,584 bytes. Its SHA-256 is 1eddf82b2f97d28cad36baf494eae250130e2bd0fe54a538fca68593f8ff0c04. The image has a 512-byte outer header followed by a gzip stream; decompression yields 1,734,960 bytes. Embedded metadata includes version family 50.41.x.x and build timestamp 2026-07-29T18:10:29.
+
+The decompressed image's printable firmware strings include Maverick BLE command handlers for Abort Historical Transmits, Send Historical Data, Historical Result and Enable/Disable High Frequency Historical Sync. It also contains BLE historical state-machine log labels for awaiting metadata start/end, historical data bursts, transfer termination, retry/backstop timeouts, and response/ACK handling. Flash-layer strings describe read/write/oldest/trim pointers and wrap counts. This confirms that the supplied 50.41.1.0 image contains a historical-transfer implementation; strings do not establish the exact type-49 field offsets, cursor byte order, or ACK payload contract.
+
+The receive-only VITAL milestone therefore classifies START/END/COMPLETE from the validated type-49 command byte, preserves the complete END payload/frame, and stages type-47 records until END. It does not interpret trim fields, advance a cursor, request history or acknowledge a chunk. A sanitized physical 50.41.1.0 capture is still required before those operations can be enabled.

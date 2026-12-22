@@ -36,6 +36,7 @@
 - [ ] Validate R18/R20/R21/R26 and unknown-layout handling against sanitized captures from each supported firmware version; synthetic tests alone are not device validation.
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.
+- [x] Add a receive-only type-49 metadata classifier and bounded START/END/COMPLETE chunk accumulator; persist type-47 rows only at validated END boundaries.
 - [ ] Connect the durable checkpoint API to a WHOOP-specific offload state machine only after command/ack semantics and target-firmware fixtures are verified.
 - [x] Persist decoded type-47 records with full raw frames, original GATT channel, strap timestamp and phone receive time; deduplicate exact retransmissions per device/channel.
 - [x] Include historical records in portable archive schema v2 and preserve schema-v1 import compatibility.

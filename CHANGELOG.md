@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.0 (build 19)
+
+- Adds a CRC-validated WHOOP type-49 metadata parser for HISTORY_START, HISTORY_END and HISTORY_COMPLETE, retaining the complete raw payload and frame.
+- Adds a bounded pure-Swift chunk accumulator that stages type-47 records between START and END, supports multiple END-delimited chunks and discards incomplete sessions.
+- Integrates type-49 notifications into the iOS receive path. A chunk is persisted only after END; records outside an active session continue through passive persistence.
+- Keeps END payload bytes opaque: no timestamp, trim cursor or ACK token is inferred from unvalidated offsets. No command, history request, ACK or cursor advancement is sent or performed.
+- Adds tests for metadata classification, CRC/type rejection, chunk boundaries, multiple chunks, incomplete sessions and capacity overflow.
+- Inspects the exact uploaded 50.41.1.0 firmware image and records its SHA-256 and embedded build metadata; binary strings confirm a historical-transfer state machine and command handlers, but do not alone prove packet offsets or ACK semantics.
+
+
 ## 0.14.0 (build 18)
 
 - Adds SQLite schema migration 3 and a `historical_records` table for parsed WHOOP type-47 records, complete validated frames, device/channel provenance, strap timestamps, receive times and decoder version.

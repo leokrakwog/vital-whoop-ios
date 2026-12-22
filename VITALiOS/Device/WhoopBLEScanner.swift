@@ -51,6 +51,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var whoopFrameErrors = 0
     @Published private(set) var latestWhoopFrameSummary: String?
     let historicalRecordEvents = PassthroughSubject<WhoopHistoricalRecordNotificationEvent, Never>()
+    let historicalMetadataEvents = PassthroughSubject<WhoopHistoricalMetadataNotificationEvent, Never>()
 
     private var central: CBCentralManager!
     private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
@@ -721,6 +722,33 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         whoopFrameErrors += 1
                         latestWhoopFrameSummary = "Record storico type 47 non decodificabile: \(error)"
                         status = "Record storico conservato come notifica raw; schema non valido."
+                    }
+                } else if frame.packetType == 49 {
+                    do {
+                        let metadata = try Whoop5HistoricalMetadataParser.parse(frame)
+                        historicalMetadataEvents.send(
+                            WhoopHistoricalMetadataNotificationEvent(
+                                deviceIdentifier: peripheral.identifier.uuidString,
+                                serviceUUID: Whoop5GATTProfile.serviceUUID,
+                                characteristicUUID: characteristicUUID,
+                                receivedAt: .now,
+                                metadata: metadata
+                            )
+                        )
+                        switch metadata.kind {
+                        case .historyStart:
+                            latestWhoopFrameSummary = "Storico WHOOP · HISTORY_START · seq \(metadata.sequence)"
+                        case .historyEnd:
+                            latestWhoopFrameSummary = "Storico WHOOP · HISTORY_END · payload raw \(metadata.rawPayload.count) B · nessun ACK inviato"
+                        case .historyComplete:
+                            latestWhoopFrameSummary = "Storico WHOOP · HISTORY_COMPLETE · seq \(metadata.sequence)"
+                        case .unknown(let raw):
+                            latestWhoopFrameSummary = "Metadata WHOOP sconosciuto · cmd \(raw) · payload raw \(metadata.rawPayload.count) B"
+                        }
+                        status = "Metadata storico verificato CRC. Payload opaco; nessun comando o ACK inviato."
+                    } catch {
+                        whoopFrameErrors += 1
+                        latestWhoopFrameSummary = "Metadata type 49 non decodificabile: \(error)"
                     }
                 } else {
                     latestWhoopFrameSummary = "Canale \(characteristicUUID.suffix(4)) · type \(frame.packetType) · seq \(frame.sequence) · cmd 0x\(String(frame.command, radix: 16, uppercase: true)) · \(frame.payload.count) B"

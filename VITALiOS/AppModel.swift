@@ -36,6 +36,7 @@ final class AppModel: ObservableObject {
     private var pendingSamples: [PhysiologicalSample] = []
     private var pendingRawFrames: [RawBLEFrame] = []
     private var pendingHistoricalRecords: [StoredWhoopHistoricalRecord] = []
+    private var historicalSyncAccumulators: [String: Whoop5HistoricalSyncAccumulator] = [:]
     private var recentRRIntervals: [PhysiologicalSample] = []
     private var persistenceTask: Task<Void, Never>?
     private var simulatorTask: Task<Void, Never>?
@@ -175,6 +176,16 @@ final class AppModel: ObservableObject {
         characteristicUUID: String,
         receivedAt: Date = .now
     ) {
+        if var accumulator = historicalSyncAccumulators[deviceID], accumulator.isActive {
+            let staged = accumulator.append(record)
+            historicalSyncAccumulators[deviceID] = accumulator
+            if staged {
+                storageStatus = "Chunk storico in memoria · \(accumulator.stagedRecordCount) record · in attesa di HISTORY_END."
+                return
+            }
+            storageStatus = "Chunk storico oltre il limite di sicurezza: record non riconosciuto come chunk completo."
+        }
+
         let stored = StoredWhoopHistoricalRecord(
             deviceID: deviceID,
             receivedAt: receivedAt,
@@ -183,6 +194,58 @@ final class AppModel: ObservableObject {
             record: record
         )
         queuePersistence(historicalRecords: [stored])
+    }
+
+    /// Persists staged type-47 records only after a validated END boundary.
+    /// No cursor is advanced and no acknowledgement is sent.
+    func ingestHistoricalMetadata(
+        _ metadata: Whoop5HistoricalMetadata,
+        deviceID: String,
+        serviceUUID: String,
+        characteristicUUID: String,
+        receivedAt: Date = .now
+    ) {
+        var accumulator = historicalSyncAccumulators[deviceID] ?? Whoop5HistoricalSyncAccumulator()
+        switch metadata.kind {
+        case .historyStart:
+            accumulator.begin()
+            historicalSyncAccumulators[deviceID] = accumulator
+            storageStatus = "Storico WHOOP iniziato · accumulo chunk attivo, nessun comando inviato."
+        case .historyEnd:
+            guard let chunk = accumulator.end(metadataFrame: metadata.rawFrame) else {
+                storageStatus = "HISTORY_END ignorato: nessun HISTORY_START attivo."
+                return
+            }
+            historicalSyncAccumulators[deviceID] = accumulator
+            guard let repository else {
+                storageStatus = "Chunk storico ricevuto ma database SQLite non disponibile."
+                return
+            }
+            let records = chunk.records.map {
+                StoredWhoopHistoricalRecord(
+                    deviceID: deviceID,
+                    receivedAt: receivedAt,
+                    serviceUUID: serviceUUID,
+                    characteristicUUID: characteristicUUID,
+                    record: $0
+                )
+            }
+            Task {
+                do {
+                    try await repository.save(historicalRecords: records)
+                    self.storedHistoricalRecordCount = try await repository.historicalRecordCount()
+                    self.storageStatus = "Chunk storico salvato · \(records.count) record · END conservato raw · nessun ACK/cursor avanzato."
+                } catch {
+                    self.storageStatus = "Errore salvataggio chunk storico: \(error.localizedDescription)"
+                }
+            }
+        case .historyComplete:
+            accumulator.complete()
+            historicalSyncAccumulators[deviceID] = accumulator
+            storageStatus = "Trasferimento storico completato dal dispositivo. Nessun ACK inviato."
+        case .unknown:
+            break
+        }
     }
 
     /// Compatibility entry point for callers that only have a spot HR value.

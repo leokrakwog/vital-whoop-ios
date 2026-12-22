@@ -32,6 +32,15 @@ struct VITALApp: App {
                         receivedAt: event.receivedAt
                     )
                 }
+                .onReceive(scanner.historicalMetadataEvents) { event in
+                    model.ingestHistoricalMetadata(
+                        event.metadata,
+                        deviceID: event.deviceIdentifier,
+                        serviceUUID: event.serviceUUID,
+                        characteristicUUID: event.characteristicUUID,
+                        receivedAt: event.receivedAt
+                    )
+                }
                 .onReceive(scanner.$latestWhoopRawNotification.compactMap { $0 }) { event in
                     model.ingestWhoopRawNotification(
                         payload: event.payload,
