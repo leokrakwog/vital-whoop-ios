@@ -13,6 +13,7 @@
 - [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS.
 
 ## Milestone 1 — actual strap acquisition
+- [x] Apply WHOOP 5 firmware 50.41.1.0 RR millisecond semantics on standard 0x2A37 only for identified WHOOP 5 devices; generic BLE devices retain the SIG tick conversion.
 - [x] Broad BLE discovery fallback; likely WHOOP devices are ranked first.
 - [x] Bounded automatic reconnect after the user explicitly selects a peripheral.
 - [x] Restore the selected peripheral after Bluetooth becomes available; explicit disconnect disables retries.
@@ -43,6 +44,7 @@
 - [ ] Compare VITAL outputs with external exports and known reference implementations.
 
 ## Milestone 4 — product polish
+- [x] Validated JSON archive import with SQLite deduplication and preservation of existing daily snapshots.
 - [x] Versioned JSON export for snapshots, physiological samples and original BLE payloads; demo and simulated data excluded.
 - [ ] Persist and migrate user settings and data safely.
 - [ ] Import Apple Health/CSV where technically and legally appropriate.

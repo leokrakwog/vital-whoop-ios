@@ -41,9 +41,11 @@ public enum HRVWindowAnalyzer {
         guard let latest = ordered.last else { return nil }
 
         let lowerBound = latest.timestamp.addingTimeInterval(-windowSeconds)
+        // Exact optional equality is intentional: records without a device ID
+        // form their own unknown-device group and must never be merged with a named strap.
+        let targetDeviceID = latest.deviceID
         let window = ordered.filter {
-            $0.timestamp >= lowerBound &&
-            (latest.deviceID == nil || $0.deviceID == latest.deviceID)
+            $0.timestamp >= lowerBound && $0.deviceID == targetDeviceID
         }
 
         var acceptedCount = 0

@@ -173,6 +173,70 @@ final class SQLiteDatabase {
         }
     }
 
+    /// Imports a portable archive in one transaction. Existing day keys and UUID-backed
+    /// sample/frame rows are never overwritten; duplicate rows are ignored.
+    func importArchive(
+        _ archive: VITALDataArchive,
+        calendar: Calendar
+    ) throws -> VITALArchiveImportSummary {
+        try archive.validateForImport()
+        let snapshots = archive.snapshots.filter { $0.origin.isPersistableUserData }
+        let samples = archive.samples.filter { $0.origin.isPersistableUserData && $0.value.isFinite }
+        let frames = archive.rawFrames.filter { $0.origin.isPersistableUserData }
+
+        var snapshotsAdded = 0
+        var samplesAdded = 0
+        var framesAdded = 0
+
+        try transaction {
+            let existingSnapshotCount = try query("SELECT COUNT(*) FROM daily_snapshots") {
+                Int(sqlite3_column_int64($0, 0))
+            }.first ?? 0
+            let existingSampleCount = try sampleCount()
+            let existingFrameCount = try rawFrameCount()
+
+            for snapshot in snapshots {
+                let payload = try encoder.encode(snapshot)
+                guard let json = String(data: payload, encoding: .utf8) else {
+                    throw VITALStorageError.invalidValue("JSON archivio non UTF-8")
+                }
+                let dayKey = Self.dayKey(for: snapshot.date, calendar: calendar)
+                try execute(
+                    """
+                    INSERT OR IGNORE INTO daily_snapshots(day_key, timestamp, payload, origin, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    bindings: [
+                        .text(dayKey),
+                        .real(snapshot.date.timeIntervalSince1970),
+                        .text(json),
+                        .text(snapshot.origin.rawValue),
+                        .real(Date().timeIntervalSince1970)
+                    ]
+                )
+            }
+
+            try insert(samples: samples)
+            try insert(rawFrames: frames)
+
+            let newSnapshotCount = try query("SELECT COUNT(*) FROM daily_snapshots") {
+                Int(sqlite3_column_int64($0, 0))
+            }.first ?? existingSnapshotCount
+            let newSampleCount = try sampleCount()
+            let newFrameCount = try rawFrameCount()
+
+            snapshotsAdded = max(0, newSnapshotCount - existingSnapshotCount)
+            samplesAdded = max(0, newSampleCount - existingSampleCount)
+            framesAdded = max(0, newFrameCount - existingFrameCount)
+        }
+
+        return VITALArchiveImportSummary(
+            snapshotsAdded: snapshotsAdded,
+            samplesAdded: samplesAdded,
+            rawFramesAdded: framesAdded
+        )
+    }
+
     func sampleCount(origin: DataOrigin? = nil) throws -> Int {
         let rows: [Int] = try query(
             origin == nil

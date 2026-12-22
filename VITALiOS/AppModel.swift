@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var isPreparingExport = false
     @Published private(set) var exportStatus = "Nessun archivio esportato."
     @Published private(set) var dataExportURL: URL?
+    @Published private(set) var isImportingArchive = false
+    @Published private(set) var archiveImportStatus = "Nessun archivio importato."
 
     // The simulator is deliberately isolated from today's snapshot, real history,
     // persistence and readiness calculations.
@@ -326,6 +328,37 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Restores a validated JSON archive without overwriting existing day keys or UUID records.
+    func importDataArchive(from url: URL) async {
+        guard !isImportingArchive else { return }
+        guard let repository else {
+            archiveImportStatus = "Database locale non disponibile."
+            return
+        }
+
+        isImportingArchive = true
+        defer { isImportingArchive = false }
+
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+        }
+
+        archiveImportStatus = "Validazione archivio e finalizzazione delle scritture…"
+        await flushPendingSave()
+
+        do {
+            let data = try Data(contentsOf: url)
+            let archive = try VITALDataArchive.decodeJSON(data)
+            let summary = try await repository.importArchive(archive)
+            await restoreStoredData()
+
+            archiveImportStatus = "Ripristino completato · \(summary.snapshotsAdded) giornate · \(summary.samplesAdded) campioni · \(summary.rawFramesAdded) frame nuovi. I duplicati e le giornate già presenti sono stati conservati."
+        } catch {
+            archiveImportStatus = "Importazione non riuscita: \(error.localizedDescription)"
+        }
+    }
+
     private func updateShortTermHRV() {
         if let result = HRVWindowAnalyzer.analyze(samples: recentRRIntervals) {
             shortTermHRV = result
@@ -360,7 +393,7 @@ final class AppModel: ObservableObject {
                 .filter { $0.origin.isPersistableUserData }
 
             let archive = VITALDataArchive(
-                appVersion: "0.5.0 (build 7)",
+                appVersion: "0.8.0 (build 10)",
                 snapshots: snapshots,
                 samples: samples,
                 rawFrames: frames

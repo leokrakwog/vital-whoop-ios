@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UniformTypeIdentifiers
 
 struct DeviceView: View {
     private func protocolCounter(_ title: String, value: Int) -> some View {
@@ -17,6 +18,8 @@ struct DeviceView: View {
 
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var scanner: WhoopBLEScanner
+    @State private var isImportPickerPresented = false
+    @State private var importPickerError: String?
 
     var body: some View {
         ScreenBackground {
@@ -246,6 +249,24 @@ struct DeviceView: View {
                         Text(model.exportStatus)
                             .font(.system(size: 11))
                             .foregroundStyle(VITALTheme.muted)
+                        Button {
+                            isImportPickerPresented = true
+                        } label: {
+                            Label(
+                                model.isImportingArchive ? "Importazione…" : "Importa archivio VITAL",
+                                systemImage: "square.and.arrow.down.on.square"
+                            )
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(VITALTheme.accent)
+                        .disabled(model.isImportingArchive)
+
+                        Text(model.archiveImportStatus)
+                            .font(.system(size: 11))
+                            .foregroundStyle(VITALTheme.muted)
                         Text("I payload binari sono inclusi come Base64. Per evitare esportazioni eccessive, il file contiene al massimo gli ultimi 50.000 campioni e 50.000 frame.")
                             .font(.system(size: 10))
                             .foregroundStyle(VITALTheme.muted)
@@ -262,6 +283,30 @@ struct DeviceView: View {
         .onDisappear {
             scanner.stopScan()
             model.stopSimulator()
+        }
+        .fileImporter(
+            isPresented: $isImportPickerPresented,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                Task { await model.importDataArchive(from: url) }
+            case .failure(let error):
+                importPickerError = error.localizedDescription
+            }
+        }
+        .alert(
+            "Importazione archivio",
+            isPresented: Binding(
+                get: { importPickerError != nil },
+                set: { if !$0 { importPickerError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { importPickerError = nil }
+        } message: {
+            Text(importPickerError ?? "")
         }
     }
 }

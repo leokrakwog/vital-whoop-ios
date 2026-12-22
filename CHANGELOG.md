@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0 (build 10)
+
+- Corrects WHOOP 5.0/MG RR interpretation on the standard 0x2A37 characteristic: an identified WHOOP 5 uses raw milliseconds, while generic BLE devices retain the Bluetooth SIG 1/1024-second conversion.
+- Retains raw RR words and the selected unit on parsed measurements for traceability.
+- Adds validated JSON archive restoration into SQLite.
+- Archive restore inserts only missing day keys and UUID-backed samples/frames; it never replaces existing day snapshots or duplicates records.
+- Adds an iOS file importer for VITAL JSON backups.
+- Isolates HRV and cardiovascular-load analysis by device ID, including unlabelled records.
+- Adds regression tests for RR units, cross-device isolation, archive validation and non-destructive restore.
+
+
 ## 0.6.0 (build 8)
 
 - Adds a quality-gated Edwards cardiovascular-load analyzer over real HR samples.

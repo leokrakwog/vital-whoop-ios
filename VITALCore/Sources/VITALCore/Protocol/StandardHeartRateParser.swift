@@ -5,17 +5,37 @@ public enum StandardHeartRateError: Error, Equatable {
     case truncatedMeasurement
 }
 
+/// RR encoding observed on a specific transport/profile.
+/// Bluetooth SIG specifies 1/1024-second ticks; WHOOP 5.0 firmware 50.41.1.0
+/// has been observed sending millisecond values on the standard 0x2A37 channel.
+public enum StandardHeartRateRRUnit: String, Codable, Sendable, Equatable {
+    case bluetoothSIG1024HzTicks
+    case whoop5Milliseconds
+}
+
 public struct StandardHeartRateMeasurement: Sendable, Equatable {
     public let heartRateBPM: Int
     public let rrIntervalsMilliseconds: [Double]
+    /// Original unsigned little-endian RR words, retained for auditability.
+    public let rrRawWords: [UInt16]
+    public let rrIntervalUnit: StandardHeartRateRRUnit
     public let sensorContactSupported: Bool
     public let sensorContactDetected: Bool?
     public let energyExpendedKiloJoules: Int?
 
-    public init(heartRateBPM: Int, rrIntervalsMilliseconds: [Double], sensorContactSupported: Bool,
-                sensorContactDetected: Bool?, energyExpendedKiloJoules: Int?) {
+    public init(
+        heartRateBPM: Int,
+        rrIntervalsMilliseconds: [Double],
+        sensorContactSupported: Bool,
+        sensorContactDetected: Bool?,
+        energyExpendedKiloJoules: Int?,
+        rrRawWords: [UInt16] = [],
+        rrIntervalUnit: StandardHeartRateRRUnit = .bluetoothSIG1024HzTicks
+    ) {
         self.heartRateBPM = heartRateBPM
         self.rrIntervalsMilliseconds = rrIntervalsMilliseconds
+        self.rrRawWords = rrRawWords
+        self.rrIntervalUnit = rrIntervalUnit
         self.sensorContactSupported = sensorContactSupported
         self.sensorContactDetected = sensorContactDetected
         self.energyExpendedKiloJoules = energyExpendedKiloJoules
@@ -23,9 +43,13 @@ public struct StandardHeartRateMeasurement: Sendable, Equatable {
 }
 
 /// Parser for the Bluetooth SIG Heart Rate Measurement characteristic (0x2A37).
-/// RR values are converted from 1/1024-second units into milliseconds.
+/// Default behavior follows the BLE specification. Callers with a positively identified
+/// WHOOP 5.0/MG peripheral can select .whoop5Milliseconds for its observed non-SIG RR unit.
 public enum StandardHeartRateParser {
-    public static func parse(_ bytes: [UInt8]) throws -> StandardHeartRateMeasurement {
+    public static func parse(
+        _ bytes: [UInt8],
+        rrIntervalUnit: StandardHeartRateRRUnit = .bluetoothSIG1024HzTicks
+    ) throws -> StandardHeartRateMeasurement {
         guard let flags = bytes.first else { throw StandardHeartRateError.emptyMeasurement }
         var cursor = 1
 
@@ -52,13 +76,22 @@ public enum StandardHeartRateParser {
         }
 
         var rr: [Double] = []
+        var rawWords: [UInt16] = []
         if (flags & 0x10) != 0 {
             guard (bytes.count - cursor).isMultiple(of: 2) else {
                 throw StandardHeartRateError.truncatedMeasurement
             }
             while cursor + 1 < bytes.count {
                 let raw = UInt16(bytes[cursor]) | (UInt16(bytes[cursor + 1]) << 8)
-                rr.append(Double(raw) * 1_000.0 / 1_024.0)
+                rawWords.append(raw)
+                let milliseconds: Double
+                switch rrIntervalUnit {
+                case .bluetoothSIG1024HzTicks:
+                    milliseconds = Double(raw) * 1_000.0 / 1_024.0
+                case .whoop5Milliseconds:
+                    milliseconds = Double(raw)
+                }
+                rr.append(milliseconds)
                 cursor += 2
             }
         }
@@ -68,7 +101,9 @@ public enum StandardHeartRateParser {
             rrIntervalsMilliseconds: rr,
             sensorContactSupported: contactSupported,
             sensorContactDetected: contactDetected,
-            energyExpendedKiloJoules: energy
+            energyExpendedKiloJoules: energy,
+            rrRawWords: rawWords,
+            rrIntervalUnit: rrIntervalUnit
         )
     }
 }

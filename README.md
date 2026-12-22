@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.6.0 (build 8)
+## Current milestone — 0.8.0 (build 10)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -21,7 +21,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - No client hello, proprietary command sequence, historical offload or record-specific physiological decoder is enabled yet.
 - Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads and device sync state.
 - Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.
-- Portable JSON archive export for persistent snapshots, physiological samples and raw BLE payloads, with an iOS share/save action.
+- Portable JSON archive export and restore for persistent snapshots, physiological samples and raw BLE payloads, with iOS share/save/file-import actions. Imports deduplicate by day key and record UUID, preserving existing local data.
 - Edwards-style cardiovascular load calculated from real HR samples only when a minute has at least 45 seconds of accepted coverage and no gap longer than five seconds.
 - User-configurable maximum heart rate; no age-based formula is assumed. The Edwards result is separate from WHOOP Strain.
 - Five-second coalescing for local database writes.
@@ -41,6 +41,10 @@ GitHub Actions runs core tests on Ubuntu and builds an unsigned iOS IPA on a mac
 
 Download the VITAL-unsigned-IPA artifact from a successful workflow run. The artifact is unsigned and cannot be installed on the iPhone as-is. Signing with a free Apple ID through Sideloadly is a separate step; free signing normally expires after seven days. A green core test job does not replace the Xcode build, and a successful Xcode build does not prove BLE compatibility with the physical WHOOP.
 
+## Release 0.8.0
+
+This milestone adds a non-destructive JSON backup/restore flow, isolates derived analyses by device, and applies the documented WHOOP 5.0 RR millisecond convention only to identified WHOOP 5 devices on the standard 0x2A37 characteristic. Generic BLE devices continue to use Bluetooth SIG RR ticks.
+
 ## Release 0.6.0
 
 This milestone wires the independent Edwards cardiovascular-load calculator to accepted HR observations. Only complete minutes with at least 45 seconds of coverage and no gap above five seconds are included. The user supplies a personal maximum HR; VITAL does not infer it from age. This metric is not WHOOP Strain.
@@ -55,6 +59,7 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
+- 0.8.0 (build 10): WHOOP 5 RR unit correction, multi-device analytical isolation, validated JSON archive restore and non-destructive SQLite deduplication.
 - 0.6.0 (build 8): quality-gated Edwards cardiovascular load from real HR minutes and a user-configured maximum HR.
 - 0.5.0 (build 7): short-term RR-based RMSSD analysis, versioned JSON archive export and iOS share/save action.
 - 0.4.0 (build 6): broad BLE discovery, bounded reconnect, GATT discovery timeout, passive custom-channel subscriptions, raw notification archive, per-channel frame reassembly, stricter frame validation and expanded protocol tests.

@@ -78,3 +78,14 @@ VITAL now performs broad BLE discovery, ranks service/name matches, subscribes o
 Firmware boundary: the upstream profile page reviewed for this change identifies firmware 50.42.1.0 as its default evidence boundary. The target strap reported for VITAL is firmware 50.41.1.0. UUID discovery and envelope parsing are passive interoperability scaffolding, not proof that every channel, pairing requirement or record layout is compatible with 50.41.1.0. No type-47 historical field offsets or physiological interpretation are enabled by this change.
 
 Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_WHOOP5.md
+
+
+## WHOOP 5 R-R units on the standard HR service — 2026-12-22
+
+WHOOP 5 firmware 50.41.1.0 has an observed non-Bluetooth-SIG convention on the standard Heart Rate Measurement characteristic (0x2A37): the raw 16-bit R-R words represent milliseconds directly, rather than 1/1024-second ticks. The NOOP protocol research records this from 71,464 CRC-verified frames across 19 captures and explicitly retains both `rrRawTicks` and the standard BLE conversion so callers with a known WHOOP 5 can use the raw words. VITAL keeps the generic SIG conversion as the parser default and opts into direct milliseconds only when the connected peripheral is identified as WHOOP 5 (advertised WHOOP candidate or discovered custom WHOOP 5 service). The original GATT bytes remain archived in SQLite.
+
+References: https://github.com/ryanbr/noop/blob/main/Packages/WhoopProtocol/Sources/WhoopProtocol/Whoop5RR.swift and https://github.com/ryanbr/noop/blob/main/Strand/BLE/StandardHeartRate.swift. VITAL uses protocol observations only; no source code is copied.
+
+## JSON archive restore
+
+VITAL backup imports validate archive type and schema version. SQLite restores snapshots only for day keys not already present and uses `INSERT OR IGNORE` for UUID-keyed samples and raw BLE frames. Existing local snapshots are never overwritten by an imported backup. Demo and simulated records are filtered at the persistence boundary.

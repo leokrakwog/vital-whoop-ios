@@ -245,6 +245,24 @@ final class StandardHeartRateParserTests: XCTestCase {
         XCTAssertEqual(result.rrIntervalsMilliseconds[1], 937.5, accuracy: 0.001)
     }
 
+    func testPreservesRawRRWordsAndBluetoothSIGDefaultUnit() throws {
+        let result = try StandardHeartRateParser.parse([0x10, 0x48, 0x00, 0x00, 0x04])
+        XCTAssertEqual(result.rrRawWords, [1_024])
+        XCTAssertEqual(result.rrIntervalUnit, .bluetoothSIG1024HzTicks)
+        XCTAssertEqual(result.rrIntervalsMilliseconds[0], 1_000, accuracy: 0.001)
+    }
+
+    func testWhoop5ProfileReadsStandardCharacteristicRRWordsAsMilliseconds() throws {
+        // WHOOP 5 firmware 50.41.1.0 uses the raw word directly as milliseconds on 0x2A37.
+        let result = try StandardHeartRateParser.parse(
+            [0x10, 0x48, 0x00, 0x20, 0x03, 0x2A, 0x03],
+            rrIntervalUnit: .whoop5Milliseconds
+        )
+        XCTAssertEqual(result.rrRawWords, [800, 810])
+        XCTAssertEqual(result.rrIntervalUnit, .whoop5Milliseconds)
+        XCTAssertEqual(result.rrIntervalsMilliseconds, [800, 810])
+    }
+
     func testParsesUInt16HeartRateAndOptionalEnergy() throws {
         let result = try StandardHeartRateParser.parse([0x09, 0x2C, 0x01, 0x0A, 0x00])
         XCTAssertEqual(result.heartRateBPM, 300)
@@ -335,6 +353,25 @@ final class HRVWindowAnalyzerTests: XCTestCase {
         XCTAssertNil(HRVWindowAnalyzer.analyze(samples: samples))
     }
 
+    func testAnalyzerDoesNotMixUnlabelledSamplesWithNamedDeviceSamples() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let samples = (0..<30).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .rrIntervalMilliseconds,
+                value: 800 + Double(index % 2) * 10,
+                unit: "ms",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: index < 15 ? "strap-A" : nil
+            )
+        }
+
+        // The latest group is unlabeled and has only 15 intervals. It must not be
+        // combined with the 15 intervals from the named strap to satisfy the gate.
+        XCTAssertNil(HRVWindowAnalyzer.analyze(samples: samples))
+    }
+
     func testAnalyzerRequiresEnoughSamplesInsideConfiguredWindow() {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         let samples = (0..<30).map { index in
@@ -392,6 +429,25 @@ final class VITALDataArchiveTests: XCTestCase {
         XCTAssertEqual(decoded.snapshots.count, 1)
         XCTAssertEqual(decoded.samples.first?.value, 72)
         XCTAssertEqual(decoded.rawFrames.first?.payload, Data([0x10, 0x48, 0x00]))
+    }
+
+    func testArchiveRejectsUnsupportedSchemaVersion() throws {
+        let archive = VITALDataArchive(
+            appVersion: "0.5.0",
+            snapshots: [],
+            samples: [],
+            rawFrames: []
+        )
+        let data = try archive.jsonData()
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        object["schemaVersion"] = 99
+        let incompatible = try JSONSerialization.data(withJSONObject: object)
+
+        XCTAssertThrowsError(try VITALDataArchive.decodeJSON(incompatible)) { error in
+            XCTAssertEqual(error as? VITALDataArchiveError, .unsupportedSchemaVersion(99))
+        }
     }
 
     func testArchiveExcludesDemoAndSimulatedData() {
@@ -490,6 +546,25 @@ final class TrainingLoadAnalyzerTests: XCTestCase {
             )
         }
 
+        XCTAssertNil(TrainingLoadAnalyzer.analyze(samples: samples, maximumHeartRateBPM: 200))
+    }
+
+    func testTrainingLoadDoesNotCombineSamplesFromDifferentDevices() {
+        let start = Date(timeIntervalSince1970: 1_700_000_040)
+        let samples = (0..<60).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .heartRateBPM,
+                value: 150,
+                unit: "bpm",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: index < 30 ? "strap-A" : "strap-B"
+            )
+        }
+
+        // The latest device has only half a minute of samples; the other device
+        // cannot be used to fill its missing coverage.
         XCTAssertNil(TrainingLoadAnalyzer.analyze(samples: samples, maximumHeartRateBPM: 200))
     }
 
@@ -644,6 +719,74 @@ final class SQLiteRepositoryTests: XCTestCase {
         XCTAssertEqual(snapshots.count, 1)
         XCTAssertEqual(samples, 1)
         XCTAssertEqual(frames, 1)
+    }
+
+    func testArchiveImportDeduplicatesAndPreservesExistingDailySnapshots() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+
+        let firstDay = Date(timeIntervalSince1970: 1_700_000_000)
+        let secondDay = firstDay.addingTimeInterval(86_400)
+        let localSnapshot = DailySnapshot(date: firstDay, latestHeartRateBPM: 60, origin: .whoop)
+        let archivedReplacement = DailySnapshot(date: firstDay, latestHeartRateBPM: 99, origin: .whoop)
+        let archivedNewDay = DailySnapshot(date: secondDay, latestHeartRateBPM: 72, origin: .whoop)
+        try await repository.upsert(localSnapshot)
+
+        let frameID = UUID()
+        let sampleOne = PhysiologicalSample(
+            timestamp: firstDay,
+            kind: .heartRateBPM,
+            value: 60,
+            unit: "bpm",
+            origin: .whoop,
+            quality: .accepted,
+            deviceID: "strap-A",
+            sourceFrameID: frameID
+        )
+        let sampleTwo = PhysiologicalSample(
+            timestamp: secondDay,
+            kind: .heartRateBPM,
+            value: 72,
+            unit: "bpm",
+            origin: .whoop,
+            quality: .accepted,
+            deviceID: "strap-A"
+        )
+        let frame = RawBLEFrame(
+            id: frameID,
+            receivedAt: firstDay,
+            deviceID: "strap-A",
+            serviceUUID: "180D",
+            characteristicUUID: "2A37",
+            payload: Data([0x10, 0x48, 0x00]),
+            origin: .whoop
+        )
+        let archive = VITALDataArchive(
+            appVersion: "0.7.0",
+            snapshots: [archivedReplacement, archivedNewDay],
+            samples: [sampleOne, sampleTwo],
+            rawFrames: [frame]
+        )
+
+        let firstImport = try await repository.importArchive(archive)
+        XCTAssertEqual(firstImport.snapshotsAdded, 1)
+        XCTAssertEqual(firstImport.samplesAdded, 2)
+        XCTAssertEqual(firstImport.rawFramesAdded, 1)
+
+        let secondImport = try await repository.importArchive(archive)
+        XCTAssertEqual(secondImport.snapshotsAdded, 0)
+        XCTAssertEqual(secondImport.samplesAdded, 0)
+        XCTAssertEqual(secondImport.rawFramesAdded, 0)
+
+        let storedSnapshots = try await repository.allSnapshots()
+        XCTAssertEqual(storedSnapshots.count, 2)
+        XCTAssertEqual(storedSnapshots.first?.latestHeartRateBPM, 60)
+        XCTAssertEqual(storedSnapshots.last?.latestHeartRateBPM, 72)
+        let storedSampleCount = try await repository.sampleCount(origin: .whoop)
+        let storedRawFrameCount = try await repository.rawFrameCount()
+        XCTAssertEqual(storedSampleCount, 2)
+        XCTAssertEqual(storedRawFrameCount, 1)
     }
 
     func testLegacyJSONSnapshotsAreMigratedAndPreservedAsBackup() async throws {

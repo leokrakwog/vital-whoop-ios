@@ -19,6 +19,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private static let batteryServiceUUID = CBUUID(string: "180F")
     private static let batteryLevelUUID = CBUUID(string: "2A19")
     private static let preferredPeripheralDefaultsKey = "vital.whoop.preferredPeripheralIdentifier"
+    private static let preferredPeripheralIsWhoop5Key = "vital.whoop.preferredPeripheralIsWhoop5"
     private static let scanTimeoutNanoseconds: UInt64 = 20_000_000_000
     private static let connectionTimeoutNanoseconds: UInt64 = 15_000_000_000
     private static let serviceDiscoveryTimeoutNanoseconds: UInt64 = 12_000_000_000
@@ -46,6 +47,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private var pendingConnectionID: UUID?
     private var timedOutConnectionID: UUID?
     private var userRequestedDisconnect = false
+    private var connectedPeripheralUsesWhoop5RR = false
     private var reconnectAttempt = 0
     private var scanTimeoutTask: Task<Void, Never>?
     private var connectionTimeoutTask: Task<Void, Never>?
@@ -134,6 +136,9 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         central.stopScan()
         isScanning = false
         UserDefaults.standard.set(id.uuidString, forKey: Self.preferredPeripheralDefaultsKey)
+        let isWhoopCandidate = devices.first(where: { $0.id == id })?.isWhoopCandidate ?? false
+        UserDefaults.standard.set(isWhoopCandidate, forKey: Self.preferredPeripheralIsWhoop5Key)
+        connectedPeripheralUsesWhoop5RR = isWhoopCandidate
         userRequestedDisconnect = false
         reconnectAttempt = 0
         beginConnection(to: peripheral)
@@ -143,6 +148,9 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         guard central.state == .poweredOn else {
             status = "Bluetooth non disponibile: collegamento sospeso."
             return
+        }
+        if preferredPeripheralIdentifier == peripheral.identifier {
+            connectedPeripheralUsesWhoop5RR = UserDefaults.standard.bool(forKey: Self.preferredPeripheralIsWhoop5Key)
         }
         connectionTimeoutTask?.cancel()
         connectionTimeoutTask = nil
@@ -238,6 +246,8 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         timedOutConnectionID = nil
         reconnectAttempt = 0
         UserDefaults.standard.removeObject(forKey: Self.preferredPeripheralDefaultsKey)
+        UserDefaults.standard.removeObject(forKey: Self.preferredPeripheralIsWhoop5Key)
+        connectedPeripheralUsesWhoop5RR = false
 
         guard let targetPeripheral else {
             status = "Collegamento annullato."
@@ -255,6 +265,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         batteryPercentage = nil
         whoopCharacteristics = []
         activeNotificationChannels = []
+        connectedPeripheralUsesWhoop5RR = false
         notificationPipeline.reset()
         latestWhoopFrameSummary = nil
     }
@@ -430,6 +441,10 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         }
 
         let foundWhoop = services.contains { $0.uuid == Self.serviceUUID }
+        if foundWhoop {
+            connectedPeripheralUsesWhoop5RR = true
+            UserDefaults.standard.set(true, forKey: Self.preferredPeripheralIsWhoop5Key)
+        }
         let foundHeartRate = services.contains { $0.uuid == Self.heartRateServiceUUID }
         let foundBattery = services.contains { $0.uuid == Self.batteryServiceUUID }
 
@@ -527,7 +542,10 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
 
         if characteristic.uuid == Self.heartRateMeasurementUUID {
             do {
-                let measurement = try StandardHeartRateParser.parse(Array(value))
+                let rrUnit: StandardHeartRateRRUnit = connectedPeripheralUsesWhoop5RR
+                    ? .whoop5Milliseconds
+                    : .bluetoothSIG1024HzTicks
+                let measurement = try StandardHeartRateParser.parse(Array(value), rrIntervalUnit: rrUnit)
                 guard measurement.sensorContactDetected != false else {
                     heartRateBPM = nil
                     latestRRIntervals = []
@@ -543,7 +561,9 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                     rrIntervalsMilliseconds: measurement.rrIntervalsMilliseconds,
                     rawPayload: value
                 )
-                status = "Collegato: HR/RR live ricevuti tramite servizio Bluetooth standard."
+                status = connectedPeripheralUsesWhoop5RR
+                    ? "WHOOP 5: HR/RR live ricevuti. Gli RR grezzi sono interpretati in millisecondi."
+                    : "Collegato: HR/RR live ricevuti tramite servizio Bluetooth standard (unità SIG)."
             } catch {
                 status = "Misurazione HR ricevuta ma non decodificabile."
             }

@@ -47,10 +47,15 @@ public enum TrainingLoadAnalyzer {
             return nil
         }
 
-        let heartRateSamples = samples.filter {
-            $0.kind == .heartRateBPM && $0.origin.isPersistableUserData
-        }
-        guard !heartRateSamples.isEmpty else { return nil }
+        let orderedHeartRateSamples = samples
+            .filter { $0.kind == .heartRateBPM && $0.origin.isPersistableUserData }
+            .sorted { $0.timestamp < $1.timestamp }
+        guard let latestSample = orderedHeartRateSamples.last else { return nil }
+
+        // Import archives may contain multiple devices. Analyze only the most recent
+        // device stream; nil IDs remain isolated from every named device.
+        let targetDeviceID = latestSample.deviceID
+        let heartRateSamples = orderedHeartRateSamples.filter { $0.deviceID == targetDeviceID }
 
         var buckets: [Int64: [PhysiologicalSample]] = [:]
         for sample in heartRateSamples {

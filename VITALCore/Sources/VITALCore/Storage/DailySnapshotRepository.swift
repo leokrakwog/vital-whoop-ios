@@ -56,6 +56,13 @@ public actor DailySnapshotRepository {
         )
     }
 
+    /// Imports an archive atomically. Existing day records and duplicate IDs are
+    /// preserved, so restoring a backup cannot overwrite newer local information.
+    public func importArchive(_ archive: VITALDataArchive) async throws -> VITALArchiveImportSummary {
+        try archive.validateForImport()
+        return try database.importArchive(archive, calendar: calendar)
+    }
+
     /// Persists decoded scalar samples. Simulated/demo samples are rejected at this boundary.
     @discardableResult
     public func save(samples: [PhysiologicalSample]) async throws -> Int {
