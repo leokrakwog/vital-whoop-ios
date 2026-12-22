@@ -84,7 +84,7 @@ struct TrendsView: View {
                             )
                             timeDomainMetric(
                                 title: "RR medio",
-                                value: model.fiveMinuteHRV.map { String(format: "%.0f", $0.meanNNMilliseconds) } ?? "—",
+                                value: model.fiveMinuteHRV.map { String(format: "%.0f", $0.meanRRMilliseconds) } ?? "—",
                                 unit: "ms"
                             )
                             timeDomainMetric(
