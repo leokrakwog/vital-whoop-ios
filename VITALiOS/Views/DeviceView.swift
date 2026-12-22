@@ -2,6 +2,19 @@ import SwiftUI
 import Combine
 
 struct DeviceView: View {
+    private func protocolCounter(_ title: String, value: Int) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(value)")
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundStyle(VITALTheme.accent)
+            Text(title.uppercased())
+                .font(.system(size: 8, weight: .bold))
+                .tracking(0.6)
+                .foregroundStyle(VITALTheme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var scanner: WhoopBLEScanner
 
@@ -79,6 +92,9 @@ struct DeviceView: View {
                                         .foregroundStyle(VITALTheme.accent)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(device.name).font(.system(size: 13, weight: .semibold))
+                                        Text(device.discoveryHint)
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(device.isWhoopCandidate ? VITALTheme.accent : VITALTheme.muted)
                                         Text("Segnale \(device.rssi) dBm")
                                             .font(.system(size: 10, design: .monospaced)).foregroundStyle(VITALTheme.muted)
                                     }
@@ -93,7 +109,7 @@ struct DeviceView: View {
                     }
                     if !scanner.whoopCharacteristics.isEmpty {
                         Panel {
-                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Sola ispezione GATT · nessun comando inviato")
+                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Ispezione GATT e notifiche passive · il canale comando non viene mai scritto")
                             ForEach(scanner.whoopCharacteristics, id: \.self) { uuid in
                                 HStack {
                                     Text(uuid)
@@ -103,6 +119,31 @@ struct DeviceView: View {
                                         .foregroundStyle(VITALTheme.accent)
                                 }
                             }
+                        }
+                    }
+                    Panel {
+                        SectionHeading(
+                            title: "Protocollo WHOOP 5",
+                            subtitle: "Ricezione passiva dei canali fd4b · i payload originali vengono archiviati prima dell'interpretazione."
+                        )
+                        HStack(spacing: 12) {
+                            protocolCounter("Notifiche", value: scanner.whoopNotificationsReceived)
+                            protocolCounter("Frame validi", value: scanner.whoopFramesDecoded)
+                            protocolCounter("Errori", value: scanner.whoopFrameErrors)
+                        }
+                        Text(scanner.activeNotificationChannels.isEmpty
+                             ? "Nessun canale proprietario attivo."
+                             : "Canali attivi: \(scanner.activeNotificationChannels.map { String($0.suffix(4)) }.joined(separator: " · "))")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(VITALTheme.muted)
+                        if let summary = scanner.latestWhoopFrameSummary {
+                            Text(summary)
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(VITALTheme.accent)
+                        } else {
+                            Text("In attesa di notifiche WHOOP. La presenza del servizio GATT non garantisce che il firmware invii dati senza una sessione applicativa.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(VITALTheme.muted)
                         }
                     }
                     Panel {
@@ -169,7 +210,7 @@ struct DeviceView: View {
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL si collega e prova a leggere HR/RR e batteria tramite i servizi Bluetooth standard. Non esegue ancora il pairing del canale proprietario, la decodifica dello storico o il backfill completo. Questi passaggi verranno aggiunti dopo l'audit dei record WHOOP 5.0 e verificati sul tuo firmware 50.41.1.0.")
+                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali di notifica WHOOP 5.0 quando esposti dal dispositivo. I frame vengono ricomposti e validati a livello di envelope, mentre i payload grezzi sono conservati in SQLite. Non viene inviato il client hello né alcun comando proprietario: pairing/sessione applicativa, decodifica dei record storici e backfill restano da verificare su firmware 50.41.1.0.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }
