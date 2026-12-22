@@ -1,12 +1,17 @@
 # Changelog
 
-## 0.11.0 (build 14)
+## 0.11.0 (build 15)
 
 - Adds a pure-Swift five-minute RR time-domain analyzer for RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR.
 - Enforces one-device isolation, at least 240 seconds of observed span, 100 accepted intervals, 80 valid successive pairs, at least 80% accepted intervals and a five-second adjacency gap limit.
 - Rejected or implausible intervals break successive-pair calculations; no ectopic-beat interpolation is claimed.
 - Adds the metrics to Trends, labelled as PPG-derived PRV and explicitly excluded from Recovery/Readiness.
 - Adds deterministic tests for known vectors, pNN thresholds, gaps, rejected beats, device isolation and configuration validation.
+
+## 0.10.1 (build 14)
+
+- Fixes Device Information Service value handling by parsing manufacturer/model/hardware/firmware strings in the CoreBluetooth value-update callback, after the characteristic read completes.
+- Keeps characteristic discovery limited to scheduling reads and subscriptions; it no longer references a value before one is received.
 
 ## 0.10.0 (build 13)
 
