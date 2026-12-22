@@ -138,7 +138,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     }
 }
 
-extension WhoopBLEScanner: CBCentralManagerDelegate {
+extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state != .poweredOn {
             scanTimeoutTask?.cancel()
@@ -228,7 +228,7 @@ extension WhoopBLEScanner: CBCentralManagerDelegate {
     }
 }
 
-extension WhoopBLEScanner: CBPeripheralDelegate {
+extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard error == nil, let services = peripheral.services else {
             status = "Errore durante la lettura dei servizi Bluetooth."
