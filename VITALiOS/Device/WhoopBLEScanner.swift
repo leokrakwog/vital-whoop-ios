@@ -231,17 +231,20 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         connectionTimeoutTask = nil
         serviceDiscoveryTimeoutTask?.cancel()
         serviceDiscoveryTimeoutTask = nil
+        let targetIdentifier = connectedPeripheral?.identifier ?? pendingConnectionID
+        let targetPeripheral = connectedPeripheral
+            ?? targetIdentifier.flatMap { discoveredPeripherals[$0] }
         pendingConnectionID = nil
         timedOutConnectionID = nil
         reconnectAttempt = 0
         UserDefaults.standard.removeObject(forKey: Self.preferredPeripheralDefaultsKey)
 
-        guard let connectedPeripheral else {
+        guard let targetPeripheral else {
             status = "Collegamento annullato."
             return
         }
         status = "Disconnessione richiesta…"
-        central.cancelPeripheralConnection(connectedPeripheral)
+        central.cancelPeripheralConnection(targetPeripheral)
     }
 
     private func clearLiveState() {
@@ -275,6 +278,8 @@ extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
             reconnectTask?.cancel()
             reconnectTask = nil
             pendingConnectionID = nil
+            connectedPeripheral = nil
+            clearLiveState()
             isScanning = false
         }
 
@@ -302,7 +307,8 @@ extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
         discoveredPeripherals[peripheral.identifier] = peripheral
 
         let advertisedServices = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
-        let serviceMatch = advertisedServices.contains { $0 == Self.serviceUUID }
+        let overflowServices = (advertisementData[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID]) ?? []
+        let serviceMatch = (advertisedServices + overflowServices).contains { $0 == Self.serviceUUID }
         let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
         let resolvedName = advertisedName ?? peripheral.name
         let displayName = resolvedName ?? "Dispositivo BLE \(peripheral.identifier.uuidString.prefix(6))"
