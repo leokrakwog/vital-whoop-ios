@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0 (build 18)
+
+- Adds SQLite schema migration 3 and a `historical_records` table for parsed WHOOP type-47 records, complete validated frames, device/channel provenance, strap timestamps, receive times and decoder version.
+- Persists R18/R20/R21/R26 payloads as typed, Codable structures while preserving opaque layouts and mismatched-length records with their original bytes.
+- Deduplicates exact retransmissions using device ID, notification channel and complete raw-frame bytes; record-index reuse alone is not treated as identity.
+- Adds actor-isolated save/query/count APIs and an atomic historical-sync commit that inserts records, raw frames, scalar samples and the next opaque cursor together.
+- Streams parsed type-47 records from CoreBluetooth into SQLite without issuing proprietary commands or advancing a sync cursor.
+- Upgrades portable JSON archives to schema v2 and includes historical records in export/import; schema-v1 archives remain importable with an empty historical-record collection.
+- Adds tests for record persistence/reopen, exact duplicate handling, atomic record/cursor commit, archive round-trip, idempotent import and schema-v1 compatibility.
+
 ## 0.13.0 (build 17)
 
 - Adds strict, pure-Swift structural decoding for historical packet-47 layouts R18 (124 bytes), R20 (2,140 bytes), R21 (1,244 bytes) and R26 (88 bytes).

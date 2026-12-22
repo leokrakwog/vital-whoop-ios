@@ -40,10 +40,12 @@ public actor DailySnapshotRepository {
         snapshot: DailySnapshot?,
         samples: [PhysiologicalSample],
         rawFrames: [RawBLEFrame],
+        historicalRecords: [StoredWhoopHistoricalRecord] = [],
         calendar overrideCalendar: Calendar? = nil
     ) async throws {
         let persistentSamples = samples.filter { $0.origin.isPersistableUserData && $0.value.isFinite }
         let persistentFrames = rawFrames.filter { $0.origin.isPersistableUserData }
+        let persistentHistoricalRecords = historicalRecords
         let persistentSnapshot = snapshot.flatMap { $0.origin.isPersistableUserData ? $0 : nil }
         let dayKey = persistentSnapshot.map {
             SQLiteDatabase.dayKey(for: $0.date, calendar: overrideCalendar ?? calendar)
@@ -52,7 +54,8 @@ public actor DailySnapshotRepository {
             snapshot: persistentSnapshot,
             dayKey: dayKey,
             samples: persistentSamples,
-            rawFrames: persistentFrames
+            rawFrames: persistentFrames,
+            historicalRecords: persistentHistoricalRecords
         )
     }
 
@@ -76,6 +79,43 @@ public actor DailySnapshotRepository {
             cursor: cursor,
             committedAt: committedAt
         )
+    }
+
+    /// Commits decoded historical records, raw frames, optional scalar samples and the
+    /// next opaque cursor in one transaction. Records from other devices are ignored.
+    public func commitHistoricalSyncBatch(
+        deviceID: String,
+        historicalRecords: [StoredWhoopHistoricalRecord],
+        samples: [PhysiologicalSample] = [],
+        rawFrames: [RawBLEFrame] = [],
+        cursor: Data,
+        committedAt: Date = .now
+    ) async throws {
+        guard !deviceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw VITALStorageError.invalidValue("ID dispositivo vuoto")
+        }
+        try database.commitSyncBatch(
+            deviceID: deviceID, samples: samples, rawFrames: rawFrames,
+            historicalRecords: historicalRecords, cursor: cursor, committedAt: committedAt
+        )
+    }
+
+    /// Persists parsed type-47 records without advancing a sync cursor (passive receive path).
+    public func save(historicalRecords: [StoredWhoopHistoricalRecord]) async throws {
+        try database.save(historicalRecords: historicalRecords)
+    }
+
+    public func historicalRecordCount(deviceID: String? = nil) async throws -> Int {
+        try database.historicalRecordCount(deviceID: deviceID)
+    }
+
+    public func historicalRecords(
+        deviceID: String? = nil,
+        from start: Date? = nil,
+        to end: Date? = nil,
+        limit: Int = 1_000
+    ) async throws -> [StoredWhoopHistoricalRecord] {
+        try database.historicalRecords(deviceID: deviceID, from: start, to: end, limit: limit)
     }
 
     /// Returns the last durable checkpoint for a device, if one exists.

@@ -117,13 +117,15 @@ final class SQLiteDatabase {
         snapshot: DailySnapshot?,
         dayKey: String?,
         samples: [PhysiologicalSample],
-        rawFrames: [RawBLEFrame]
+        rawFrames: [RawBLEFrame],
+        historicalRecords: [StoredWhoopHistoricalRecord] = []
     ) throws {
-        guard snapshot != nil || !samples.isEmpty || !rawFrames.isEmpty else { return }
+        guard snapshot != nil || !samples.isEmpty || !rawFrames.isEmpty || !historicalRecords.isEmpty else { return }
         try transaction {
             if let snapshot, let dayKey { try upsert(snapshot, dayKey: dayKey) }
             try insert(samples: samples)
             try insert(rawFrames: rawFrames)
+            try insert(historicalRecords: historicalRecords)
         }
     }
 
@@ -134,6 +136,7 @@ final class SQLiteDatabase {
         deviceID: String,
         samples: [PhysiologicalSample],
         rawFrames: [RawBLEFrame],
+        historicalRecords: [StoredWhoopHistoricalRecord] = [],
         cursor: Data,
         committedAt: Date
     ) throws {
@@ -148,11 +151,13 @@ final class SQLiteDatabase {
         let deviceFrames = rawFrames.filter {
             $0.origin == .whoop && $0.deviceID == normalizedDeviceID
         }
+        let deviceHistoricalRecords = historicalRecords.filter { $0.deviceID == normalizedDeviceID }
         let encodedCursor = cursor.base64EncodedString()
 
         try transaction {
             try insert(samples: deviceSamples)
             try insert(rawFrames: deviceFrames)
+            try insert(historicalRecords: deviceHistoricalRecords)
             try execute(
                 """
                 INSERT INTO device_sync_state(device_id, last_seen_at, last_sync_at, cursor, updated_at)
@@ -252,6 +257,135 @@ final class SQLiteDatabase {
         }
     }
 
+    private func insert(historicalRecords: [StoredWhoopHistoricalRecord]) throws {
+        for record in historicalRecords {
+            let normalizedDeviceID = record.deviceID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !normalizedDeviceID.isEmpty else {
+                throw VITALStorageError.invalidValue("ID dispositivo storico vuoto")
+            }
+            guard !record.rawFrame.isEmpty else {
+                throw VITALStorageError.invalidValue("frame storico vuoto")
+            }
+            let payloadData = try encoder.encode(record.payload)
+            guard let payloadJSON = String(data: payloadData, encoding: .utf8) else {
+                throw VITALStorageError.invalidValue("payload storico non UTF-8")
+            }
+            try execute(
+                """
+                INSERT OR IGNORE INTO historical_records(
+                    id, device_id, layout, marker, record_index, timestamp_seconds,
+                    received_at, service_uuid, characteristic_uuid, raw_frame,
+                    decoded_payload, decoder_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                bindings: [
+                    .text(record.id.uuidString), .text(normalizedDeviceID),
+                    .integer(Int64(record.layout)),
+                    record.header.map { .integer(Int64($0.marker)) } ?? .null,
+                    record.recordIndex.map { .integer(Int64($0)) } ?? .null,
+                    record.timestampSeconds.map { .integer(Int64($0)) } ?? .null,
+                    .real(record.receivedAt.timeIntervalSince1970),
+                    .text(record.serviceUUID), .text(record.characteristicUUID),
+                    .blob(record.rawFrame), .text(payloadJSON),
+                    .integer(Int64(record.decoderVersion))
+                ]
+            )
+        }
+    }
+
+    func save(historicalRecords: [StoredWhoopHistoricalRecord]) throws {
+        guard !historicalRecords.isEmpty else { return }
+        try transaction { try insert(historicalRecords: historicalRecords) }
+    }
+
+    func historicalRecordCount(deviceID: String? = nil) throws -> Int {
+        let rows: [Int] = try query(
+            deviceID == nil
+                ? "SELECT COUNT(*) FROM historical_records"
+                : "SELECT COUNT(*) FROM historical_records WHERE device_id = ?",
+            bindings: deviceID.map { [.text($0)] } ?? []
+        ) { Int(sqlite3_column_int64($0, 0)) }
+        return rows.first ?? 0
+    }
+
+    func historicalRecords(deviceID: String?, from start: Date?, to end: Date?, limit: Int) throws -> [StoredWhoopHistoricalRecord] {
+        let safeLimit = max(1, min(limit, 50_000))
+        var clauses: [String] = []
+        var bindings: [SQLiteValue] = []
+        if let deviceID {
+            clauses.append("device_id = ?")
+            bindings.append(.text(deviceID))
+        }
+        if let start {
+            clauses.append("COALESCE(timestamp_seconds, received_at) >= ?")
+            bindings.append(.real(start.timeIntervalSince1970))
+        }
+        if let end {
+            clauses.append("COALESCE(timestamp_seconds, received_at) <= ?")
+            bindings.append(.real(end.timeIntervalSince1970))
+        }
+        bindings.append(.integer(Int64(safeLimit)))
+        let whereClause = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")
+        return try query(
+            """
+            SELECT id, device_id, layout, marker, record_index, timestamp_seconds,
+                   received_at, service_uuid, characteristic_uuid, raw_frame,
+                   decoded_payload, decoder_version
+            FROM historical_records \(whereClause)
+            ORDER BY COALESCE(timestamp_seconds, received_at) ASC, received_at ASC, rowid ASC
+            LIMIT ?
+            """,
+            bindings: bindings,
+            mapHistoricalRecord
+        )
+    }
+
+    private func mapHistoricalRecord(_ statement: OpaquePointer) throws -> StoredWhoopHistoricalRecord {
+        guard
+            let idText = sqliteText(statement, 0), let id = UUID(uuidString: idText),
+            let deviceID = sqliteText(statement, 1),
+            let serviceUUID = sqliteText(statement, 7),
+            let characteristicUUID = sqliteText(statement, 8),
+            let payloadJSON = sqliteText(statement, 10)
+        else {
+            throw VITALStorageError.decodingFailed("record storico SQLite non valido")
+        }
+        let layoutValue = sqlite3_column_int64(statement, 2)
+        guard (0...255).contains(layoutValue) else {
+            throw VITALStorageError.decodingFailed("layout storico fuori range")
+        }
+        let marker = sqlite3_column_type(statement, 3) == SQLITE_NULL
+            ? nil : UInt8(sqlite3_column_int64(statement, 3))
+        let recordIndex = sqlite3_column_type(statement, 4) == SQLITE_NULL
+            ? nil : UInt32(sqlite3_column_int64(statement, 4))
+        let timestampSeconds = sqlite3_column_type(statement, 5) == SQLITE_NULL
+            ? nil : UInt32(sqlite3_column_int64(statement, 5))
+        let header: Whoop5HistoricalRecordHeader?
+        if let marker, let recordIndex, let timestampSeconds {
+            header = Whoop5HistoricalRecordHeader(
+                layout: UInt8(layoutValue), marker: marker,
+                recordIndex: recordIndex, timestampSeconds: timestampSeconds
+            )
+        } else {
+            header = nil
+        }
+        let payload = try decoder.decode(Whoop5HistoricalRecordPayload.self, from: Data(payloadJSON.utf8))
+        let byteCount = Int(sqlite3_column_bytes(statement, 9))
+        let rawFrame: Data
+        if byteCount > 0, let blob = sqlite3_column_blob(statement, 9) {
+            rawFrame = Data(bytes: blob, count: byteCount)
+        } else {
+            rawFrame = Data()
+        }
+        return StoredWhoopHistoricalRecord(
+            id: id, deviceID: deviceID, layout: UInt8(layoutValue),
+            header: header, payload: payload,
+            receivedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 6)),
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID,
+            rawFrame: rawFrame, decoderVersion: Int(sqlite3_column_int64(statement, 11))
+        )
+    }
+
     /// Imports a portable archive in one transaction. Existing day keys and UUID-backed
     /// sample/frame rows are never overwritten; duplicate rows are ignored.
     func importArchive(
@@ -273,6 +407,7 @@ final class SQLiteDatabase {
             }.first ?? 0
             let existingSampleCount = try sampleCount()
             let existingFrameCount = try rawFrameCount()
+            let existingHistoricalRecordCount = try historicalRecordCount()
 
             for snapshot in snapshots {
                 let payload = try encoder.encode(snapshot)
@@ -297,12 +432,14 @@ final class SQLiteDatabase {
 
             try insert(samples: samples)
             try insert(rawFrames: frames)
+            try insert(historicalRecords: archive.historicalRecords)
 
             let newSnapshotCount = try query("SELECT COUNT(*) FROM daily_snapshots") {
                 Int(sqlite3_column_int64($0, 0))
             }.first ?? existingSnapshotCount
             let newSampleCount = try sampleCount()
             let newFrameCount = try rawFrameCount()
+            let newHistoricalRecordCount = try historicalRecordCount()
 
             snapshotsAdded = max(0, newSnapshotCount - existingSnapshotCount)
             samplesAdded = max(0, newSampleCount - existingSampleCount)
@@ -312,7 +449,8 @@ final class SQLiteDatabase {
         return VITALArchiveImportSummary(
             snapshotsAdded: snapshotsAdded,
             samplesAdded: samplesAdded,
-            rawFramesAdded: framesAdded
+            rawFramesAdded: framesAdded,
+            historicalRecordsAdded: max(0, newHistoricalRecordCount - existingHistoricalRecordCount)
         )
     }
 
@@ -442,6 +580,7 @@ final class SQLiteDatabase {
             try execute("DELETE FROM daily_snapshots")
             try execute("DELETE FROM physiological_samples")
             try execute("DELETE FROM raw_ble_frames")
+            try execute("DELETE FROM historical_records")
             try execute("DELETE FROM device_sync_state")
         }
     }
@@ -518,6 +657,33 @@ final class SQLiteDatabase {
                     """)
                 try recordMigration(version: 2, name: "device_sync_state")
             }
+            version = 2
+        }
+
+        if version < 3 {
+            try transaction {
+                try execute("""
+                    CREATE TABLE historical_records (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        device_id TEXT NOT NULL,
+                        layout INTEGER NOT NULL,
+                        marker INTEGER,
+                        record_index INTEGER,
+                        timestamp_seconds INTEGER,
+                        received_at REAL NOT NULL,
+                        service_uuid TEXT NOT NULL,
+                        characteristic_uuid TEXT NOT NULL,
+                        raw_frame BLOB NOT NULL,
+                        decoded_payload TEXT NOT NULL,
+                        decoder_version INTEGER NOT NULL,
+                        UNIQUE(device_id, characteristic_uuid, raw_frame)
+                    )
+                    """)
+                try execute("CREATE INDEX idx_historical_records_device_time ON historical_records(device_id, timestamp_seconds)")
+                try execute("CREATE INDEX idx_historical_records_received_at ON historical_records(received_at)")
+                try recordMigration(version: 3, name: "whoop_historical_records")
+            }
+            version = 3
         }
     }
 

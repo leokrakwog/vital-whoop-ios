@@ -20,18 +20,20 @@ public struct VITALArchiveImportSummary: Codable, Sendable, Equatable {
     public let snapshotsAdded: Int
     public let samplesAdded: Int
     public let rawFramesAdded: Int
+    public let historicalRecordsAdded: Int
 
-    public init(snapshotsAdded: Int, samplesAdded: Int, rawFramesAdded: Int) {
+    public init(snapshotsAdded: Int, samplesAdded: Int, rawFramesAdded: Int, historicalRecordsAdded: Int = 0) {
         self.snapshotsAdded = snapshotsAdded
         self.samplesAdded = samplesAdded
         self.rawFramesAdded = rawFramesAdded
+        self.historicalRecordsAdded = historicalRecordsAdded
     }
 }
 
 /// Versioned portable export of VITAL's locally stored user data.
 /// Data payloads are encoded by JSONEncoder as base64 strings without modification.
 public struct VITALDataArchive: Codable, Sendable {
-    public static let currentSchemaVersion = 1
+    public static let currentSchemaVersion = 2
 
     public let archiveType: String
     public let schemaVersion: Int
@@ -40,13 +42,15 @@ public struct VITALDataArchive: Codable, Sendable {
     public let snapshots: [DailySnapshot]
     public let samples: [PhysiologicalSample]
     public let rawFrames: [RawBLEFrame]
+    public let historicalRecords: [StoredWhoopHistoricalRecord]
 
     public init(
         appVersion: String,
         exportedAt: Date = .now,
         snapshots: [DailySnapshot],
         samples: [PhysiologicalSample],
-        rawFrames: [RawBLEFrame]
+        rawFrames: [RawBLEFrame],
+        historicalRecords: [StoredWhoopHistoricalRecord] = []
     ) {
         self.archiveType = "vital-data-archive"
         self.schemaVersion = Self.currentSchemaVersion
@@ -55,13 +59,44 @@ public struct VITALDataArchive: Codable, Sendable {
         self.snapshots = snapshots.filter { $0.origin.isPersistableUserData }
         self.samples = samples.filter { $0.origin.isPersistableUserData }
         self.rawFrames = rawFrames.filter { $0.origin.isPersistableUserData }
+        self.historicalRecords = historicalRecords
+    }
+
+
+    private enum CodingKeys: String, CodingKey {
+        case archiveType, schemaVersion, appVersion, exportedAt
+        case snapshots, samples, rawFrames, historicalRecords
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        archiveType = try container.decode(String.self, forKey: .archiveType)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        appVersion = try container.decode(String.self, forKey: .appVersion)
+        exportedAt = try container.decode(Date.self, forKey: .exportedAt)
+        snapshots = try container.decode([DailySnapshot].self, forKey: .snapshots)
+        samples = try container.decode([PhysiologicalSample].self, forKey: .samples)
+        rawFrames = try container.decode([RawBLEFrame].self, forKey: .rawFrames)
+        historicalRecords = try container.decodeIfPresent([StoredWhoopHistoricalRecord].self, forKey: .historicalRecords) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(archiveType, forKey: .archiveType)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(appVersion, forKey: .appVersion)
+        try container.encode(exportedAt, forKey: .exportedAt)
+        try container.encode(snapshots, forKey: .snapshots)
+        try container.encode(samples, forKey: .samples)
+        try container.encode(rawFrames, forKey: .rawFrames)
+        try container.encode(historicalRecords, forKey: .historicalRecords)
     }
 
     public func validateForImport() throws {
         guard archiveType == "vital-data-archive" else {
             throw VITALDataArchiveError.unsupportedArchiveType(archiveType)
         }
-        guard schemaVersion == Self.currentSchemaVersion else {
+        guard (1...Self.currentSchemaVersion).contains(schemaVersion) else {
             throw VITALDataArchiveError.unsupportedSchemaVersion(schemaVersion)
         }
     }

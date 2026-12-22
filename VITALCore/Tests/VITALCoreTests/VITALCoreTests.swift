@@ -1240,3 +1240,104 @@ final class Whoop5HistoricalRecordParserTests: XCTestCase {
         XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(forged))
     }
 }
+
+
+final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
+    private func put16(_ v: UInt16, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8(v >> 8)
+    }
+    private func put32(_ v: UInt32, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8((v >> 8) & 0xFF)
+        b[i + 2] = UInt8((v >> 16) & 0xFF); b[i + 3] = UInt8(v >> 24)
+    }
+    private func makeStoredRecord(deviceID: String = "whoop-archive-test") throws -> StoredWhoopHistoricalRecord {
+        var b = [UInt8](repeating: 0, count: 124)
+        b[8] = 47; b[9] = 18; b[10] = 0x80
+        put32(1_234, &b, 11); put32(1_700_000_000, &b, 15)
+        b[22] = 71; b[23] = 1; put16(1_024, &b, 24)
+        let inner = Array(b[8..<120])
+        b[0] = 0xAA; b[1] = 0x01; put16(UInt16(inner.count + 4), &b, 2)
+        put16(Whoop5FrameDecoder.crc16Modbus(Array(b[0..<6])), &b, 6)
+        put32(Whoop5FrameDecoder.crc32(inner), &b, 120)
+        let parsed = try Whoop5HistoricalRecordParser.parse(Whoop5FrameDecoder.decode(b))
+        return StoredWhoopHistoricalRecord(
+            deviceID: deviceID, receivedAt: Date(timeIntervalSince1970: 1_700_000_100),
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            record: parsed
+        )
+    }
+    private func temporaryDirectory() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    }
+
+    func testHistoricalRecordsDeduplicateAndSurviveDatabaseReopen() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = try makeStoredRecord()
+        do {
+            let repository = try DailySnapshotRepository(directoryURL: directory)
+            try await repository.save(historicalRecords: [record, record])
+            let count = try await repository.historicalRecordCount()
+            XCTAssertEqual(count, 1)
+        }
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let records = try await reopened.historicalRecords(deviceID: record.deviceID, limit: 10)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.layout, 18)
+        XCTAssertEqual(records.first?.recordIndex, 1_234)
+        XCTAssertEqual(records.first?.timestampSeconds, 1_700_000_000)
+        XCTAssertEqual(records.first?.rawFrame, record.rawFrame)
+        XCTAssertEqual(records.first?.payload, record.payload)
+    }
+
+    func testHistoricalSyncBatchCommitsRecordsAndCursorTogether() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = try makeStoredRecord()
+        let cursor = Data([0x00, 0xFF, 0x10, 0x80, 0x01, 0xFE, 0x7F, 0xAA])
+        do {
+            let repository = try DailySnapshotRepository(directoryURL: directory)
+            try await repository.commitHistoricalSyncBatch(
+                deviceID: record.deviceID, historicalRecords: [record],
+                cursor: cursor, committedAt: record.receivedAt
+            )
+        }
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let state = try await reopened.syncState(for: record.deviceID)
+        let count = try await reopened.historicalRecordCount(deviceID: record.deviceID)
+        XCTAssertEqual(state?.cursor, cursor)
+        XCTAssertEqual(count, 1)
+    }
+
+    func testArchiveRoundTripsAndDeduplicatesHistoricalRecords() async throws {
+        let record = try makeStoredRecord()
+        let archive = VITALDataArchive(
+            appVersion: "0.14.0 (build 18)", snapshots: [], samples: [],
+            rawFrames: [], historicalRecords: [record]
+        )
+        let decoded = try VITALDataArchive.decodeJSON(archive.jsonData())
+        XCTAssertEqual(decoded.schemaVersion, 2)
+        XCTAssertEqual(decoded.historicalRecords.count, 1)
+        XCTAssertEqual(decoded.historicalRecords.first?.rawFrame, record.rawFrame)
+
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        let first = try await repository.importArchive(decoded)
+        let second = try await repository.importArchive(decoded)
+        let count = try await repository.historicalRecordCount()
+        XCTAssertEqual(first.historicalRecordsAdded, 1)
+        XCTAssertEqual(second.historicalRecordsAdded, 0)
+        XCTAssertEqual(count, 1)
+    }
+
+    func testVersionOneArchiveWithoutHistoricalRecordsRemainsImportable() throws {
+        let legacy = """
+        {"archiveType":"vital-data-archive","schemaVersion":1,"appVersion":"0.12.0","exportedAt":"2026-12-22T00:00:00Z","snapshots":[],"samples":[],"rawFrames":[]}
+        """.data(using: .utf8)!
+        let archive = try VITALDataArchive.decodeJSON(legacy)
+        XCTAssertEqual(archive.schemaVersion, 1)
+        XCTAssertTrue(archive.historicalRecords.isEmpty)
+    }
+}

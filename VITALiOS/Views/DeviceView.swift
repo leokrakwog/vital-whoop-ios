@@ -240,6 +240,7 @@ struct DeviceView: View {
                         HStack(spacing: 14) {
                             Label("\(model.storedSampleCount) campioni", systemImage: "waveform.path")
                             Label("\(model.storedRawFrameCount) frame raw", systemImage: "internaldrive")
+                            Label("\(model.storedHistoricalRecordCount) record storici", systemImage: "clock.arrow.circlepath")
                         }
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(VITALTheme.accent)
@@ -250,7 +251,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Esportazione dati",
-                            subtitle: "Crea un archivio JSON locale con snapshot, campioni fisiologici e payload BLE originali."
+                            subtitle: "Crea un archivio JSON locale con snapshot, campioni, payload BLE e record storici decodificati."
                         )
                         Button {
                             Task { await model.prepareDataExport() }
@@ -303,13 +304,13 @@ struct DeviceView: View {
                         Text(model.archiveImportStatus)
                             .font(.system(size: 11))
                             .foregroundStyle(VITALTheme.muted)
-                        Text("I payload binari sono inclusi come Base64. Per evitare esportazioni eccessive, il file contiene al massimo gli ultimi 50.000 campioni e 50.000 frame.")
+                        Text("I payload binari sono inclusi come Base64. L'archivio include al massimo gli ultimi 50.000 campioni, frame raw e record storici.")
                             .font(.system(size: 10))
                             .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali di notifica WHOOP 5.0 quando esposti dal dispositivo. Ricompone i frame, decodifica il packet realtime type 40 e archivia frammenti, frame completi e campioni in SQLite. Non invia il client hello né comandi proprietari: la consegna live, la sessione applicativa e la compatibilità con firmware 50.41.1.0 vanno ancora verificate sul bracciale; lo storico type 47 e il backfill non sono ancora implementati.")
+                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali WHOOP 5.0. Ricompone i frame, decodifica i packet realtime type 40 e gli storici type 47 (R18/R20/R21/R26) e conserva i record completi in SQLite. Non invia il client hello, richieste di storico o ACK proprietari: il backfill automatico, la sessione applicativa e la compatibilità dei layout con firmware 50.41.1.0 restano da verificare fisicamente.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }

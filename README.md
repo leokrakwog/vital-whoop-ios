@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.13.0 (build 17)
+## Current milestone — 0.14.0 (build 18)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -21,6 +21,9 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.
 - Strict packet-47 structural parsing for documented R18 (124 B), R20 (2,140 B), R21 (1,244 B) and R26 (88 B) layouts, with bounds-checked counts, raw optical/IMU values and opaque fallback for unknown or differently-sized layouts. No optical calibration, IMU scaling, sleep staging or further physiological claims are inferred.
+- Stores each decoded historical record with its complete CRC-validated frame, strap header metadata, phone receive time and original GATT channel in SQLite; deduplicates exact retransmissions per device/channel.
+- Extends atomic historical-chunk commits to include typed records, raw frames, scalar samples and the opaque cursor in one transaction. Passive type-47 reception stores records without changing any cursor.
+- Upgrades JSON archive to schema v2 with historical-record backup/restore while accepting schema-v1 archives without that field.
 - No client hello, proprietary command sequence or historical offload is enabled. The realtime type-40 decoder is implemented with synthetic tests but requires physical validation on firmware 50.41.1.0.
 - Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads and device sync state.
 - Actor-isolated historical-sync storage foundation: raw frames, decoded samples and an opaque per-device cursor can be committed in one SQLite transaction; cursors are restored byte-for-byte and isolated by device. No WHOOP offload command is sent yet.
@@ -45,6 +48,10 @@ This validates platform-independent models, calculations, protocol-envelope chec
 GitHub Actions runs core tests on Ubuntu and builds an unsigned iOS IPA on a macOS 15 Intel runner (the successful CI build used Xcode 16.4). XcodeGen is installed by the workflow when missing. Obsolete runs for the same branch are cancelled to avoid a queue of redundant builds.
 
 Download the VITAL-unsigned-IPA artifact from a successful workflow run. The artifact is unsigned and cannot be installed on the iPhone as-is. Signing with a free Apple ID through Sideloadly is a separate step; free signing normally expires after seven days. A green core test job does not replace the Xcode build, and a successful Xcode build does not prove BLE compatibility with the physical WHOOP.
+
+## Release 0.14.0
+
+This milestone adds durable local storage and backup/restore for structurally decoded WHOOP packet-47 records. Each record retains its typed layout payload, full validated frame, device, original notification channel and receive timestamp. Exact retransmissions are deduplicated per device/channel. The new historical sync commit API can include records and cursor advancement in one SQLite transaction, but no WHOOP offload commands or acknowledgements are sent.
 
 ## Release 0.13.0
 

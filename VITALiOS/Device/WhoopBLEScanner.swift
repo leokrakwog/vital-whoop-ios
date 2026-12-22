@@ -50,6 +50,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var whoopFramesDecoded = 0
     @Published private(set) var whoopFrameErrors = 0
     @Published private(set) var latestWhoopFrameSummary: String?
+    let historicalRecordEvents = PassthroughSubject<WhoopHistoricalRecordNotificationEvent, Never>()
 
     private var central: CBCentralManager!
     private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
@@ -693,6 +694,15 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                     do {
                         let record = try Whoop5HistoricalRecordParser.parse(frame)
                         let recordID = record.header.map { "#\($0.recordIndex)" } ?? "indice non disponibile"
+                        historicalRecordEvents.send(
+                            WhoopHistoricalRecordNotificationEvent(
+                                deviceIdentifier: peripheral.identifier.uuidString,
+                                serviceUUID: Whoop5GATTProfile.serviceUUID,
+                                characteristicUUID: characteristicUUID,
+                                receivedAt: .now,
+                                record: record
+                            )
+                        )
                         switch record.payload {
                         case .r18(let summary):
                             latestWhoopFrameSummary = "Storico R18 · \(recordID) · HR \(summary.heartRateBPM) bpm · \(summary.rrRawWords.count) RR raw"

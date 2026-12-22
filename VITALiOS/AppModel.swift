@@ -10,6 +10,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var storageStatus = "Preparazione database SQLite…"
     @Published private(set) var storedSampleCount = 0
     @Published private(set) var storedRawFrameCount = 0
+    @Published private(set) var storedHistoricalRecordCount = 0
     @Published private(set) var shortTermHRV: HRVWindowResult?
     @Published private(set) var shortTermHRVStatus = "In attesa di almeno 30 intervalli RR validi."
     @Published private(set) var fiveMinuteHRV: HRVTimeDomainResult?
@@ -34,6 +35,7 @@ final class AppModel: ObservableObject {
     private var pendingSnapshot: DailySnapshot?
     private var pendingSamples: [PhysiologicalSample] = []
     private var pendingRawFrames: [RawBLEFrame] = []
+    private var pendingHistoricalRecords: [StoredWhoopHistoricalRecord] = []
     private var recentRRIntervals: [PhysiologicalSample] = []
     private var persistenceTask: Task<Void, Never>?
     private var simulatorTask: Task<Void, Never>?
@@ -164,6 +166,25 @@ final class AppModel: ObservableObject {
         queuePersistence(rawFrames: [frame])
     }
 
+    /// Stores one parsed type-47 record and keeps its complete frame/channel provenance.
+    /// This passive receive path deliberately does not advance the historical-sync cursor.
+    func ingestHistoricalRecord(
+        _ record: Whoop5HistoricalRecord,
+        deviceID: String,
+        serviceUUID: String,
+        characteristicUUID: String,
+        receivedAt: Date = .now
+    ) {
+        let stored = StoredWhoopHistoricalRecord(
+            deviceID: deviceID,
+            receivedAt: receivedAt,
+            serviceUUID: serviceUUID,
+            characteristicUUID: characteristicUUID,
+            record: record
+        )
+        queuePersistence(historicalRecords: [stored])
+    }
+
     /// Compatibility entry point for callers that only have a spot HR value.
     /// A BPM-only value is deliberately not enough to create RR/HRV samples.
     func ingestLiveHeartRate(_ bpm: Int?) {
@@ -194,11 +215,13 @@ final class AppModel: ObservableObject {
             let records = try await repository.allSnapshots().filter { $0.origin.isPersistableUserData }
             let sampleCount = try await repository.sampleCount(origin: .whoop)
             let rawCount = try await repository.rawFrameCount()
+            let historicalCount = try await repository.historicalRecordCount()
             let recentSamples = try await repository.latestSamples(limit: 5_000, origin: .whoop)
             recentRRIntervals = recentSamples.filter { $0.kind == .rrIntervalMilliseconds }
             updateShortTermHRV()
             storedSampleCount = sampleCount
             storedRawFrameCount = rawCount
+            storedHistoricalRecordCount = historicalCount
 
             if !records.isEmpty {
                 history = records
@@ -210,7 +233,7 @@ final class AppModel: ObservableObject {
                 baseline = BaselineCalculator.calculate(from: records, endingBefore: .now)
             }
 
-            storageStatus = "SQLite pronto · \(records.count) giornate · \(sampleCount) campioni · \(rawCount) frame raw."
+            storageStatus = "SQLite pronto · \(records.count) giornate · \(sampleCount) campioni · \(rawCount) frame raw · \(historicalCount) record storici."
         } catch {
             storageStatus = "Errore lettura SQLite: \(error.localizedDescription)"
         }
@@ -239,7 +262,8 @@ final class AppModel: ObservableObject {
     private func queuePersistence(
         snapshot: DailySnapshot? = nil,
         samples: [PhysiologicalSample] = [],
-        rawFrames: [RawBLEFrame] = []
+        rawFrames: [RawBLEFrame] = [],
+        historicalRecords: [StoredWhoopHistoricalRecord] = []
     ) {
         guard repository != nil else {
             storageStatus = "Dati acquisiti, ma database SQLite non disponibile."
@@ -249,6 +273,7 @@ final class AppModel: ObservableObject {
         if let snapshot { pendingSnapshot = snapshot }
         pendingSamples.append(contentsOf: samples.filter { $0.origin.isPersistableUserData })
         pendingRawFrames.append(contentsOf: rawFrames.filter { $0.origin.isPersistableUserData })
+        pendingHistoricalRecords.append(contentsOf: historicalRecords)
         storageStatus = "Dati acquisiti · scrittura SQLite in coda…"
         guard persistenceTask == nil else { return }
 
@@ -270,7 +295,7 @@ final class AppModel: ObservableObject {
         persistenceTask?.cancel()
         persistenceTask = nil
 
-        guard pendingSnapshot != nil || !pendingSamples.isEmpty || !pendingRawFrames.isEmpty else { return }
+        guard pendingSnapshot != nil || !pendingSamples.isEmpty || !pendingRawFrames.isEmpty || !pendingHistoricalRecords.isEmpty else { return }
         guard let repository else {
             storageStatus = "Dati in coda, ma database SQLite non disponibile."
             return
@@ -279,20 +304,27 @@ final class AppModel: ObservableObject {
         let snapshot = pendingSnapshot
         let samples = pendingSamples
         let frames = pendingRawFrames
+        let historicalRecords = pendingHistoricalRecords
         pendingSnapshot = nil
         pendingSamples.removeAll(keepingCapacity: true)
         pendingRawFrames.removeAll(keepingCapacity: true)
+        pendingHistoricalRecords.removeAll(keepingCapacity: true)
 
         do {
-            try await repository.recordBatch(snapshot: snapshot, samples: samples, rawFrames: frames)
+            try await repository.recordBatch(
+                snapshot: snapshot, samples: samples, rawFrames: frames,
+                historicalRecords: historicalRecords
+            )
             storedSampleCount = try await repository.sampleCount(origin: .whoop)
             storedRawFrameCount = try await repository.rawFrameCount()
-            storageStatus = "SQLite aggiornato · \(history.filter { $0.origin.isPersistableUserData }.count) giornate · \(storedSampleCount) campioni · \(storedRawFrameCount) frame raw."
+            storedHistoricalRecordCount = try await repository.historicalRecordCount()
+            storageStatus = "SQLite aggiornato · \(history.filter { $0.origin.isPersistableUserData }.count) giornate · \(storedSampleCount) campioni · \(storedRawFrameCount) frame raw · \(storedHistoricalRecordCount) storici."
         } catch {
             // Preserve the unsaved batch and retry on the next flush; newer snapshots win.
             if pendingSnapshot == nil { pendingSnapshot = snapshot }
             pendingSamples.insert(contentsOf: samples, at: 0)
             pendingRawFrames.insert(contentsOf: frames, at: 0)
+            pendingHistoricalRecords.insert(contentsOf: historicalRecords, at: 0)
             storageStatus = "Errore salvataggio SQLite: \(error.localizedDescription) · dati mantenuti in coda."
         }
     }
@@ -358,7 +390,7 @@ final class AppModel: ObservableObject {
             let summary = try await repository.importArchive(archive)
             await restoreStoredData()
 
-            archiveImportStatus = "Ripristino completato · \(summary.snapshotsAdded) giornate · \(summary.samplesAdded) campioni · \(summary.rawFramesAdded) frame nuovi. I duplicati e le giornate già presenti sono stati conservati."
+            archiveImportStatus = "Ripristino completato · \(summary.snapshotsAdded) giornate · \(summary.samplesAdded) campioni · \(summary.rawFramesAdded) frame · \(summary.historicalRecordsAdded) record storici nuovi. I duplicati e le giornate già presenti sono stati conservati."
         } catch {
             archiveImportStatus = "Importazione non riuscita: \(error.localizedDescription)"
         }
@@ -404,12 +436,14 @@ final class AppModel: ObservableObject {
                 .filter { $0.origin.isPersistableUserData }
             let frames = try await repository.rawFrames(limit: 50_000)
                 .filter { $0.origin.isPersistableUserData }
+            let historicalRecords = try await repository.historicalRecords(limit: 50_000)
 
             let archive = VITALDataArchive(
-                appVersion: "0.13.0 (build 17)",
+                appVersion: "0.14.0 (build 18)",
                 snapshots: snapshots,
                 samples: samples,
-                rawFrames: frames
+                rawFrames: frames,
+                historicalRecords: historicalRecords
             )
             let data = try archive.jsonData()
             let filename = "VITAL-export-\(Int(Date.now.timeIntervalSince1970)).json"
@@ -417,7 +451,7 @@ final class AppModel: ObservableObject {
             try data.write(to: url, options: .atomic)
 
             dataExportURL = url
-            exportStatus = "Archivio pronto · \(snapshots.count) giornate · \(samples.count) campioni · \(frames.count) frame raw."
+            exportStatus = "Archivio pronto · \(snapshots.count) giornate · \(samples.count) campioni · \(frames.count) frame raw · \(historicalRecords.count) record storici."
         } catch {
             dataExportURL = nil
             exportStatus = "Esportazione non riuscita: \(error.localizedDescription)"

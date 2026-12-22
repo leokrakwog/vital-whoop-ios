@@ -5,19 +5,19 @@ public enum Whoop5HistoricalRecordError: Error, Equatable, Sendable {
     case malformedFrame
     case invalidCount(layout: UInt8, field: String, actual: Int, maximum: Int)
 }
-public struct Whoop5HistoricalRecordHeader: Sendable, Equatable {
+public struct Whoop5HistoricalRecordHeader: Codable, Sendable, Equatable {
     public let layout: UInt8
     public let marker: UInt8
     public let recordIndex: UInt32
     public let timestampSeconds: UInt32
 }
-public struct Whoop5R18Summary: Sendable, Equatable {
+public struct Whoop5R18Summary: Codable, Sendable, Equatable {
     public let heartRateBPM: UInt8
     public let rrRawWords: [UInt16]
     public let rrIntervalsMilliseconds: [UInt32]
     public let qualityFlagsRaw: UInt8
 }
-public struct Whoop5R20OpticalBlock: Sendable, Equatable {
+public struct Whoop5R20OpticalBlock: Codable, Sendable, Equatable {
     public let validSampleCountPerSlot: UInt8
     public let sourceA: UInt8
     public let driveA: UInt16
@@ -33,19 +33,19 @@ public struct Whoop5R20OpticalBlock: Sendable, Equatable {
     public let samplesB: [Int32]
     public let reserved: UInt8
 }
-public struct Whoop5IMUVector: Sendable, Equatable {
+public struct Whoop5IMUVector: Codable, Sendable, Equatable {
     public let x: Int16
     public let y: Int16
     public let z: Int16
 }
-public struct Whoop5R21InertialRecord: Sendable, Equatable {
+public struct Whoop5R21InertialRecord: Codable, Sendable, Equatable {
     public let accelerometerConfiguration: [UInt8]
     public let accelerometerSamples: [Whoop5IMUVector]
     public let gyroscopeConfiguration: [UInt8]
     public let gyroscopeSamples: [Whoop5IMUVector]
     public let timestampFractionRaw: UInt16
 }
-public struct Whoop5R26OpticalWindow: Sendable, Equatable {
+public struct Whoop5R26OpticalWindow: Codable, Sendable, Equatable {
     public let timestampWordRaw: UInt16
     public let burstCounter: UInt16
     public let rawBaseValue: UInt32
@@ -56,14 +56,14 @@ public struct Whoop5R26OpticalWindow: Sendable, Equatable {
     public let signalAcceptanceRaw: UInt8
     public let paddingRaw: UInt8
 }
-public enum Whoop5HistoricalRecordPayload: Sendable, Equatable {
+public enum Whoop5HistoricalRecordPayload: Codable, Sendable, Equatable {
     case r18(Whoop5R18Summary)
     case r20([Whoop5R20OpticalBlock])
     case r21(Whoop5R21InertialRecord)
     case r26(Whoop5R26OpticalWindow)
     case opaque
 }
-public struct Whoop5HistoricalRecord: Sendable, Equatable {
+public struct Whoop5HistoricalRecord: Codable, Sendable, Equatable {
     public let layout: UInt8
     public let header: Whoop5HistoricalRecordHeader?
     public let payload: Whoop5HistoricalRecordPayload
