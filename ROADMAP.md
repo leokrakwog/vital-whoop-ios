@@ -33,7 +33,8 @@
 - [x] Keep fragment buffers independent per GATT notification channel.
 - [ ] Implement schema-driven type/sequence-specific record decoding using verified fixtures for the target firmware.
 - [ ] Decode historical record families with fixture tests for every supported version.
-- [ ] Add crash-safe offload cursors and duplicate protection using device_sync_state.
+- [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
+- [ ] Connect the durable checkpoint API to a WHOOP-specific offload state machine only after command/ack semantics and target-firmware fixtures are verified; add idempotent record identity and duplicate protection.
 - [ ] Define retention, export and backup policies for raw captures.
 
 ## Milestone 3 — validated analytics
