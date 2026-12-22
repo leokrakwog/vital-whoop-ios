@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1 (build 24)
+
+- Expands the offline type-47 reference decoder to historical layouts R16/R17 ECG and R22 queued-channel records, preserving raw sample/flag/metadata values without clinical interpretation.
+- Enforces `.opaqueOnly` before decoding even when a type-47 frame happens to match a known layout length; live WHOOP ingestion therefore continues to preserve full raw frames.
+- Adds exact-length CRC-valid fixture tests for R16, R17, R22 and for the opaque live-decoding policy.
+
 ## 0.16.0 (build 23)
 
 - Adds the WHOOP 5/MG command codec for the published CLIENT_HELLO frame, SEND_HISTORICAL_DATA (22), HISTORICAL_DATA_RESULT (23), response parsing and CRC-framed command construction.

@@ -12,7 +12,8 @@ VITAL 0.16.0 (build 23) implements the normal WHOOP 5/MG historical-read path us
 
 ## Chunk durability and ACK
 
-- Type-47 records remain opaque until their layout is validated against a sanitized capture from the exact installed firmware.
+- The offline/reference decoder recognizes R16/R17 ECG, R18 biometric, R20 optical, R21 inertial, R22 queued-channel and R26 optical layouts. It preserves raw waveform samples, flags and channel metadata but does not apply clinical interpretation.
+- Live type-47 ingestion enforces `opaqueOnly` even when a frame length exactly matches one of these reference layouts; this is a deliberate firmware-compatibility gate.
 - Type-49 HISTORY_END is accepted only when its metadata payload is at least 18 bytes. Its eight-byte opaque token is taken verbatim from absolute frame bytes `21..<29` only if all eight bytes occur before the declared CRC32 trailer.
 - Before acknowledging a chunk, VITAL commits the type-47 records, the complete raw HISTORY_END frame and the original eight-byte token to SQLite in one transaction.
 - Only after that commit succeeds does VITAL write command 23 with payload `[0x01] + endToken`, using `.withResponse`.

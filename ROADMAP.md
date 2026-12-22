@@ -45,6 +45,8 @@
 - [x] Serialize historical receive events and commit each END chunk, complete raw boundary frame and opaque token atomically in SQLite before sending ACK 23.
 - [x] Require a successful CoreBluetooth write-with-response completion for every command; hold or omit ACK on missing token, queue error or failed local commit.
 - [x] Add a history watchdog and a manual repeat-sync action; unacknowledged chunks remain replayable.
+- [x] Expand the offline type-47 reference decoder to R16/R17 ECG and R22 queued-channel records, with raw-value preservation and synthetic CRC-valid tests.
+- [x] Enforce opaqueOnly on the live type-47 path even for exact known frame lengths.
 - [ ] Verify the completed protocol state machine against sanitized captures from the user's physical WHOOP and the exact installed Device Information firmware revision.
 - [x] Persist type-47 frames as raw records with the original GATT channel and phone receive time; exact retransmissions are deduplicated per device/channel.
 - [ ] Decode strap timestamps and typed R18/R20/R21/R26 fields on device after target-firmware fixtures validate offsets and layout semantics.

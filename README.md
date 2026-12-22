@@ -28,7 +28,8 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Extracts the exact eight-byte HISTORY_END token from raw frame bytes 21..<29 only when all bytes precede the verified CRC32 trailer.
 - Serializes historical record/metadata events and commits each END-delimited chunk, the complete raw END frame and the opaque token atomically to SQLite before sending the ACK with GATT write-response confirmation.
 - Holds ACKs on missing tokens, malformed boundaries, database errors or Bluetooth write failures; unacknowledged chunks remain on the device for replay. A watchdog and a manual resync control are included.
-- Historical type-47 payload layouts remain opaque on-device until matched against a sanitized capture from the exact physical firmware revision; unverified optical/inertial data are not promoted to analytics.
+- The offline/reference decoder recognizes R16/R17 ECG, R18 biometric, R20 optical, R21 inertial, R22 queued-channel and R26 optical layouts. It preserves raw waveform/optical/inertial values but does not apply clinical interpretation.
+- Live type-47 ingestion enforces `opaqueOnly` even when a frame length exactly matches one of these reference layouts; this is a deliberate firmware-compatibility gate.
 - Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads, typed historical records and device sync state.
 - See `docs/WHOOP_HISTORICAL_SYNC.md` for the protocol flow, safety conditions and open-source research references. No trim, force-read-pointer or erase commands are included.
 - Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.

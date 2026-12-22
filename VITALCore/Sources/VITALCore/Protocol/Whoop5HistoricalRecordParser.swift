@@ -63,10 +63,36 @@ public struct Whoop5R26OpticalWindow: Codable, Sendable, Equatable {
     public let signalAcceptanceRaw: UInt8
     public let paddingRaw: UInt8
 }
+
+/// Raw waveform data for historical layouts R16/R17. No clinical interpretation is applied.
+public struct Whoop5ECGWaveform: Codable, Sendable, Equatable {
+    public let isRaw18Bit: Bool
+    public let qualityRaw: UInt8
+    public let stateBitsRaw: UInt8
+    public let sampleCount: UInt16
+    public let samplesRaw: [Int32]
+    public let sampleFlagBit6: [UInt8]
+    public let sampleFlagBit7: [UInt8]
+    public let leadCountRaw: UInt8
+    public let leadIRaw: [Int16]
+    public let leadQRaw: [Int16]
+}
+
+/// Historical R22 queued-channel data; channel/version metadata remain raw.
+public struct Whoop5R22QueuedChannel: Codable, Sendable, Equatable {
+    public let innerVersionRaw: UInt8
+    public let innerSubversionRaw: UInt8
+    public let channelRaw: UInt8?
+    public let metadataRaw: UInt16?
+    public let sampleBitsRaw: [UInt32]
+}
+
 public enum Whoop5HistoricalRecordPayload: Codable, Sendable, Equatable {
+    case ecg(Whoop5ECGWaveform)
     case r18(Whoop5R18Summary)
     case r20([Whoop5R20OpticalBlock])
     case r21(Whoop5R21InertialRecord)
+    case r22(Whoop5R22QueuedChannel)
     case r26(Whoop5R26OpticalWindow)
     case opaque
 }
@@ -77,11 +103,15 @@ public struct Whoop5HistoricalRecord: Codable, Sendable, Equatable {
     public let rawFrame: [UInt8]
 }
 
-/// Structural parser for documented packet-47 R18/R20/R21/R26 shapes.
+/// Structural parser for reference packet-47 R16/R17/R18/R20/R21/R22/R26 layouts.
+/// Live ingestion enforces opaqueOnly until layouts are matched to the physical firmware.
 /// The shared reference baseline is 50.42.1.0; this is not proof of unchanged
 /// layout availability on target firmware 50.41.1.0.
 public enum Whoop5HistoricalRecordParser {
-    private static let lengths: [UInt8: Int] = [18: 124, 20: 2_140, 21: 1_244, 26: 88]
+    private static let lengths: [UInt8: Int] = [
+        16: 1_584, 17: 240, 18: 124, 20: 2_140,
+        21: 1_244, 22: 188, 26: 88
+    ]
     private static let r20Bases = [26, 448, 870, 1_292, 1_714]
 
     public static func parse(
@@ -97,6 +127,9 @@ public enum Whoop5HistoricalRecordParser {
         let b = verified.rawBytes
         guard b.count >= 11 else { throw Whoop5HistoricalRecordError.malformedFrame }
         let layout = b[9]
+        guard policy != .opaqueOnly else {
+            return Whoop5HistoricalRecord(layout: layout, header: nil, payload: .opaque, rawFrame: b)
+        }
         guard let expected = lengths[layout], b.count == expected else {
             return Whoop5HistoricalRecord(layout: layout, header: nil, payload: .opaque, rawFrame: b)
         }
@@ -105,13 +138,96 @@ public enum Whoop5HistoricalRecordParser {
         )
         let payload: Whoop5HistoricalRecordPayload
         switch layout {
+        case 16, 17: payload = .ecg(try parseECG(b, layout: layout))
         case 18: payload = .r18(try parseR18(b))
         case 20: payload = .r20(try parseR20(b))
         case 21: payload = .r21(try parseR21(b))
+        case 22: payload = .r22(parseR22(b))
         case 26: payload = .r26(parseR26(b))
         default: payload = .opaque
         }
         return Whoop5HistoricalRecord(layout: layout, header: header, payload: payload, rawFrame: b)
+    }
+
+    private static func parseECG(_ b: [UInt8], layout: UInt8) throws -> Whoop5ECGWaveform {
+        let isRaw = layout == 16
+        let count = Int(u16(b, 32))
+        let maximum = isRaw ? 500 : 100
+        guard count <= maximum else {
+            throw Whoop5HistoricalRecordError.invalidCount(
+                layout: layout, field: "sampleCount", actual: count, maximum: maximum
+            )
+        }
+
+        var samples = [Int32]()
+        var flag6 = [UInt8]()
+        var flag7 = [UInt8]()
+        var leadCountRaw: UInt8 = 0
+        var leadI = [Int16]()
+        var leadQ = [Int16]()
+
+        if isRaw {
+            samples.reserveCapacity(count)
+            flag6.reserveCapacity(count)
+            flag7.reserveCapacity(count)
+            for index in 0..<count {
+                let offset = 34 + index * 3
+                let encoded = (Int32(b[offset] & 0x03) << 16)
+                    | (Int32(b[offset + 1]) << 8)
+                    | Int32(b[offset + 2])
+                samples.append(encoded >= 131_072 ? encoded - 262_144 : encoded)
+                flag6.append((b[offset] >> 6) & 1)
+                flag7.append((b[offset] >> 7) & 1)
+            }
+
+            leadCountRaw = b[1_534]
+            let leadCount = min(Int(leadCountRaw), 11)
+            leadI = (0..<leadCount).map { Int16(bitPattern: u16(b, 1_535 + $0 * 2)) }
+            leadQ = (0..<leadCount).map { Int16(bitPattern: u16(b, 1_557 + $0 * 2)) }
+        } else {
+            samples = (0..<count).map { Int32(Int16(bitPattern: u16(b, 34 + $0 * 2))) }
+        }
+
+        return Whoop5ECGWaveform(
+            isRaw18Bit: isRaw,
+            qualityRaw: b[21],
+            stateBitsRaw: b[22],
+            sampleCount: UInt16(count),
+            samplesRaw: samples,
+            sampleFlagBit6: flag6,
+            sampleFlagBit7: flag7,
+            leadCountRaw: leadCountRaw,
+            leadIRaw: leadI,
+            leadQRaw: leadQ
+        )
+    }
+
+    private static func parseR22(_ b: [UInt8]) -> Whoop5R22QueuedChannel {
+        let version = b[21]
+        let subversion = b[22]
+        guard version == 9 else {
+            return Whoop5R22QueuedChannel(
+                innerVersionRaw: version,
+                innerSubversionRaw: subversion,
+                channelRaw: nil,
+                metadataRaw: nil,
+                sampleBitsRaw: []
+            )
+        }
+
+        var values = [Int64(u32(b, 31))]
+        values.reserveCapacity(50)
+        for index in 0..<49 {
+            let delta = Int16(bitPattern: u16(b, 35 + index * 2))
+            values.append(values[values.count - 1] + Int64(delta))
+        }
+        return Whoop5R22QueuedChannel(
+            innerVersionRaw: version,
+            innerSubversionRaw: subversion,
+            channelRaw: b[141],
+            metadataRaw: u16(b, 137),
+            sampleBitsRaw: values.map { UInt32(truncatingIfNeeded: $0) }
+        )
     }
 
     private static func parseR18(_ b: [UInt8]) throws -> Whoop5R18Summary {
