@@ -33,7 +33,7 @@ public enum HRVTimeDomainAnalyzer {
     /// 80 valid successive pairs, no pair bridged across a gap above five seconds, and
     /// at least 80% accepted intervals. Rejected/implausible intervals break adjacency.
     ///
-    /// - Important: this is not an ectopic-corrected NN series. Do not feed this result
+    /// - Important: this is not an ectopic-corrected NN series and its outputs remain RR-based PRV. Do not feed this result
     ///   into nightly HRV, readiness or clinical interpretation until RR correction and
     ///   WHOOP 5.0 firmware validation are complete.
     public static func analyze(
