@@ -508,17 +508,17 @@ final class HRVTimeDomainAnalyzerTests: XCTestCase {
         let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
 
         XCTAssertNotNil(result)
-        XCTAssertEqual(result?.meanNNMilliseconds ?? 0, 805, accuracy: 0.001)
+        XCTAssertEqual(result?.meanRRMilliseconds ?? 0, 805, accuracy: 0.001)
         XCTAssertEqual(result?.medianNNMilliseconds ?? 0, 805, accuracy: 0.001)
         XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
-        XCTAssertEqual(result?.pNN20Percent ?? -1, 0, accuracy: 0.001)
-        XCTAssertEqual(result?.pNN50Percent ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR20Percent ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR50Percent ?? -1, 0, accuracy: 0.001)
         XCTAssertEqual(result?.intervalCount, 300)
         XCTAssertEqual(result?.successivePairCount, 299)
         XCTAssertEqual(result?.rejectedIntervalCount, 0)
         XCTAssertEqual(result?.acceptedFraction ?? 0, 1, accuracy: 0.001)
         XCTAssertEqual(result?.windowDurationSeconds ?? 0, 299, accuracy: 0.001)
-        XCTAssertGreaterThan(result?.sdnnMilliseconds ?? 0, 5)
+        XCTAssertGreaterThan(result?.sdrrMilliseconds ?? 0, 5)
         XCTAssertGreaterThan(result?.coefficientOfVariationPercent ?? 0, 0)
     }
 
@@ -530,8 +530,8 @@ final class HRVTimeDomainAnalyzerTests: XCTestCase {
         let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
 
         XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 70, accuracy: 0.001)
-        XCTAssertEqual(result?.pNN20Percent ?? 0, 100, accuracy: 0.001)
-        XCTAssertEqual(result?.pNN50Percent ?? 0, 100, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR20Percent ?? 0, 100, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR50Percent ?? 0, 100, accuracy: 0.001)
     }
 
     func testRejectedIntervalsBreakAdjacencyWithoutBridging() {
