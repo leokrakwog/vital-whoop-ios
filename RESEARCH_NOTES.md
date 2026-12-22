@@ -89,3 +89,6 @@ References: https://github.com/ryanbr/noop/blob/main/Packages/WhoopProtocol/Sour
 ## JSON archive restore
 
 VITAL backup imports validate archive type and schema version. SQLite restores snapshots only for day keys not already present and uses `INSERT OR IGNORE` for UUID-keyed samples and raw BLE frames. Existing local snapshots are never overwritten by an imported backup. Demo and simulated records are filtered at the persistence boundary.
+
+
+WHOOP unit-profile selection is restricted to devices that advertise or expose the `fd4b0001-...` WHOOP 5/MG service, or whose name explicitly identifies WHOOP 5/MG. A generic name containing only WHOOP is not enough to change RR interpretation.

@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.8.0 (build 10)
+## Current milestone — 0.8.1 (build 11)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -59,6 +59,7 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
+- 0.8.1 (build 11): tightened WHOOP 5/MG identification for the RR unit profile and corrected RR parser test fixtures.
 - 0.8.0 (build 10): WHOOP 5 RR unit correction, multi-device analytical isolation, validated JSON archive restore and non-destructive SQLite deduplication.
 - 0.6.0 (build 8): quality-gated Edwards cardiovascular load from real HR minutes and a user-configured maximum HR.
 - 0.5.0 (build 7): short-term RR-based RMSSD analysis, versioned JSON archive export and iOS share/save action.

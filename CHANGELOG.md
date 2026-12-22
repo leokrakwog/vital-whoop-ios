@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 (build 11)
+
+- Corrects two test fixture byte arrays for the standard Heart Rate Measurement RR parser; no parser behavior change.
+- Distinguishes WHOOP 5/MG candidates from generic WHOOP-name matches when selecting the WHOOP-specific RR unit profile. Generic WHOOP models retain the SIG conversion unless the WHOOP 5/MG custom service is discovered.
+
+
 ## 0.8.0 (build 10)
 
 - Corrects WHOOP 5.0/MG RR interpretation on the standard 0x2A37 characteristic: an identified WHOOP 5 uses raw milliseconds, while generic BLE devices retain the Bluetooth SIG 1/1024-second conversion.

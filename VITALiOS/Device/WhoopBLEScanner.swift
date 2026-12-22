@@ -9,6 +9,7 @@ struct NearbyDevice: Identifiable {
     let rssi: Int
     let discoveryHint: String
     let isWhoopCandidate: Bool
+    let isWhoop5Candidate: Bool
 }
 
 @MainActor
@@ -136,9 +137,9 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         central.stopScan()
         isScanning = false
         UserDefaults.standard.set(id.uuidString, forKey: Self.preferredPeripheralDefaultsKey)
-        let isWhoopCandidate = devices.first(where: { $0.id == id })?.isWhoopCandidate ?? false
-        UserDefaults.standard.set(isWhoopCandidate, forKey: Self.preferredPeripheralIsWhoop5Key)
-        connectedPeripheralUsesWhoop5RR = isWhoopCandidate
+        let isWhoop5Candidate = devices.first(where: { $0.id == id })?.isWhoop5Candidate ?? false
+        UserDefaults.standard.set(isWhoop5Candidate, forKey: Self.preferredPeripheralIsWhoop5Key)
+        connectedPeripheralUsesWhoop5RR = isWhoop5Candidate
         userRequestedDisconnect = false
         reconnectAttempt = 0
         beginConnection(to: peripheral)
@@ -324,6 +325,9 @@ extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
         let resolvedName = advertisedName ?? peripheral.name
         let displayName = resolvedName ?? "Dispositivo BLE \(peripheral.identifier.uuidString.prefix(6))"
         let nameMatch = displayName.localizedCaseInsensitiveContains("whoop")
+        let compactName = displayName.lowercased().filter { !$0.isWhitespace }
+        let whoop5NameMatch = compactName.contains("whoop5") || compactName.contains("whoopmg")
+        let whoop5Candidate = serviceMatch || whoop5NameMatch
         let candidate = serviceMatch || nameMatch
         let hint: String
         if serviceMatch {
@@ -339,7 +343,8 @@ extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
             name: displayName,
             rssi: RSSI.intValue,
             discoveryHint: hint,
-            isWhoopCandidate: candidate
+            isWhoopCandidate: candidate,
+            isWhoop5Candidate: whoop5Candidate
         )
         if let index = devices.firstIndex(where: { $0.id == item.id }) {
             devices[index] = item

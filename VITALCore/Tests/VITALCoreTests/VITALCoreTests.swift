@@ -246,7 +246,7 @@ final class StandardHeartRateParserTests: XCTestCase {
     }
 
     func testPreservesRawRRWordsAndBluetoothSIGDefaultUnit() throws {
-        let result = try StandardHeartRateParser.parse([0x10, 0x48, 0x00, 0x00, 0x04])
+        let result = try StandardHeartRateParser.parse([0x10, 0x48, 0x00, 0x04])
         XCTAssertEqual(result.rrRawWords, [1_024])
         XCTAssertEqual(result.rrIntervalUnit, .bluetoothSIG1024HzTicks)
         XCTAssertEqual(result.rrIntervalsMilliseconds[0], 1_000, accuracy: 0.001)
@@ -255,7 +255,7 @@ final class StandardHeartRateParserTests: XCTestCase {
     func testWhoop5ProfileReadsStandardCharacteristicRRWordsAsMilliseconds() throws {
         // WHOOP 5 firmware 50.41.1.0 uses the raw word directly as milliseconds on 0x2A37.
         let result = try StandardHeartRateParser.parse(
-            [0x10, 0x48, 0x00, 0x20, 0x03, 0x2A, 0x03],
+            [0x10, 0x48, 0x20, 0x03, 0x2A, 0x03],
             rrIntervalUnit: .whoop5Milliseconds
         )
         XCTAssertEqual(result.rrRawWords, [800, 810])

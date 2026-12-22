@@ -13,6 +13,7 @@
 - [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS.
 
 ## Milestone 1 — actual strap acquisition
+- [x] Apply WHOOP 5 RR millisecond semantics only to devices advertising/discovering the WHOOP 5/MG service or explicitly named WHOOP 5/MG; generic WHOOP-name matches do not trigger the override.
 - [x] Apply WHOOP 5 firmware 50.41.1.0 RR millisecond semantics on standard 0x2A37 only for identified WHOOP 5 devices; generic BLE devices retain the SIG tick conversion.
 - [x] Broad BLE discovery fallback; likely WHOOP devices are ranked first.
 - [x] Bounded automatic reconnect after the user explicitly selects a peripheral.
