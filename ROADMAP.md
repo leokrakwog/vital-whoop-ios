@@ -13,6 +13,7 @@
 - [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS.
 
 ## Milestone 1 — actual strap acquisition
+- [x] Read Device Information values only after the BLE value callback returns the characteristic data; keep discovery and value parsing in their correct CoreBluetooth lifecycle callbacks.
 - [x] Read and display standard Device Information Service manufacturer/model/hardware/firmware fields; avoid collecting the serial number.
 - [x] Decode the documented WHOOP 5/MG realtime type-40 HR/RR packet into local HR/RR samples, retaining the complete raw frame and distinct device/receive timestamps.
 - [x] Apply WHOOP 5 RR millisecond semantics only to devices advertising/discovering the WHOOP 5/MG service or explicitly named WHOOP 5/MG; generic WHOOP-name matches do not trigger the override.

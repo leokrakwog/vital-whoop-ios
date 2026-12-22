@@ -524,40 +524,17 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         }
 
         for characteristic in characteristics {
-            let deviceInfoUUIDs: [CBUUID] = [
-            Self.modelNumberStringUUID,
-            Self.firmwareRevisionStringUUID,
-            Self.hardwareRevisionStringUUID,
-            Self.manufacturerNameStringUUID
-        ]
-        if deviceInfoUUIDs.contains(characteristic.uuid) {
-            guard let text = String(data: value, encoding: .utf8)?
-                .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines)),
-                  !text.isEmpty else { return }
-            switch characteristic.uuid {
-            case Self.modelNumberStringUUID:
-                deviceModelNumber = text
-                if text.localizedCaseInsensitiveContains("MG") {
-                    connectedPeripheralUsesWhoop5RR = true
-                    UserDefaults.standard.set(true, forKey: Self.preferredPeripheralIsWhoop5Key)
-                }
-            case Self.firmwareRevisionStringUUID:
-                firmwareRevision = text
-            case Self.hardwareRevisionStringUUID:
-                hardwareRevision = text
-                if text.localizedCaseInsensitiveContains("WG50") {
-                    connectedPeripheralUsesWhoop5RR = true
-                    UserDefaults.standard.set(true, forKey: Self.preferredPeripheralIsWhoop5Key)
-                }
-            case Self.manufacturerNameStringUUID:
-                manufacturerName = text
-            default:
-                break
+            if characteristic.uuid == Self.heartRateMeasurementUUID,
+               characteristic.properties.contains(.notify) {
+                peripheral.setNotifyValue(true, for: characteristic)
+            } else if characteristic.uuid == Self.batteryLevelUUID,
+                      characteristic.properties.contains(.read) {
+                peripheral.readValue(for: characteristic)
             }
-            return
         }
+    }
 
-        if characteristic.uuid == Self.heartRateMeasurementUUID {
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
                 if characteristic.properties.contains(.notify) {
                     peripheral.setNotifyValue(true, for: characteristic)
                 }
@@ -602,6 +579,39 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         guard error == nil, let value = characteristic.value else {
             if let error {
                 status = "Lettura GATT non riuscita: \(error.localizedDescription)"
+            }
+            return
+        }
+
+        let deviceInfoUUIDs: [CBUUID] = [
+            Self.modelNumberStringUUID,
+            Self.firmwareRevisionStringUUID,
+            Self.hardwareRevisionStringUUID,
+            Self.manufacturerNameStringUUID
+        ]
+        if deviceInfoUUIDs.contains(characteristic.uuid) {
+            guard let text = String(data: value, encoding: .utf8)?
+                .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines)),
+                  !text.isEmpty else { return }
+            switch characteristic.uuid {
+            case Self.modelNumberStringUUID:
+                deviceModelNumber = text
+                if text.localizedCaseInsensitiveContains("MG") {
+                    connectedPeripheralUsesWhoop5RR = true
+                    UserDefaults.standard.set(true, forKey: Self.preferredPeripheralIsWhoop5Key)
+                }
+            case Self.firmwareRevisionStringUUID:
+                firmwareRevision = text
+            case Self.hardwareRevisionStringUUID:
+                hardwareRevision = text
+                if text.localizedCaseInsensitiveContains("WG50") {
+                    connectedPeripheralUsesWhoop5RR = true
+                    UserDefaults.standard.set(true, forKey: Self.preferredPeripheralIsWhoop5Key)
+                }
+            case Self.manufacturerNameStringUUID:
+                manufacturerName = text
+            default:
+                break
             }
             return
         }
