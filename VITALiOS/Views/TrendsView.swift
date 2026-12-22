@@ -68,18 +68,18 @@ struct TrendsView: View {
                                 unit: "ms"
                             )
                             timeDomainMetric(
-                                title: "SDNN",
-                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.sdnnMilliseconds) } ?? "—",
+                                title: "SDRR",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.sdrrMilliseconds) } ?? "—",
                                 unit: "ms"
                             )
                             timeDomainMetric(
-                                title: "pNN20",
-                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.pNN20Percent) } ?? "—",
+                                title: "pRR20",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.pRR20Percent) } ?? "—",
                                 unit: "%"
                             )
                             timeDomainMetric(
-                                title: "pNN50",
-                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.pNN50Percent) } ?? "—",
+                                title: "pRR50",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.pRR50Percent) } ?? "—",
                                 unit: "%"
                             )
                             timeDomainMetric(
@@ -88,7 +88,7 @@ struct TrendsView: View {
                                 unit: "ms"
                             )
                             timeDomainMetric(
-                                title: "CVNN",
+                                title: "CVRR",
                                 value: model.fiveMinuteHRV.map { String(format: "%.2f", $0.coefficientOfVariationPercent) } ?? "—",
                                 unit: "%"
                             )
