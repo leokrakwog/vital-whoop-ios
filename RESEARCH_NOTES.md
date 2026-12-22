@@ -128,3 +128,8 @@ References:
 - OpenStrap analytics algorithm catalog: https://github.com/OpenStrap/analytics/blob/main/ALGORITHMS.md
 - OpenStrap analytics licence: https://github.com/OpenStrap/analytics/blob/main/LICENSE
 - Task Force of the European Society of Cardiology and the North American Society of Pacing and Electrophysiology (1996), Heart rate variability: standards of measurement, physiological interpretation and clinical use, *Circulation* 93(5):1043–1065.
+
+
+## Device Information Service asynchronous read handling — 2026-12-22
+
+CoreBluetooth characteristic discovery does not guarantee that `characteristic.value` is populated in the discovery callback. VITAL now schedules reads in `peripheral(_:didDiscoverCharacteristicsFor:error:)` and parses manufacturer, model, hardware and firmware UTF-8 values only in `peripheral(_:didUpdateValueFor:error:)`, after the read completes. The serial-number characteristic is not requested.
