@@ -20,6 +20,15 @@ struct VITALApp: App {
                         timestamp: event.timestamp
                     )
                 }
+                .onReceive(scanner.$latestWhoopRawNotification.compactMap { $0 }) { event in
+                    model.ingestWhoopRawNotification(
+                        payload: event.payload,
+                        serviceUUID: event.serviceUUID,
+                        characteristicUUID: event.characteristicUUID,
+                        deviceID: event.deviceIdentifier,
+                        timestamp: event.timestamp
+                    )
+                }
                 .onChange(of: scenePhase) { phase in
                     guard phase != .active else { return }
                     model.stopSimulator()
