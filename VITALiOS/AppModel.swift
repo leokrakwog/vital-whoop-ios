@@ -15,7 +15,7 @@ final class AppModel: ObservableObject {
     // persistence and readiness calculations.
     @Published private(set) var simulatorIsRunning = false
     @Published private(set) var simulatedBatch: SimulatedMeasurementBatch?
-    @Published private(set) var simulatedPacketCount = 0
+    @Published private(set) var simulatorPacketCount = 0
 
     private let repository: DailySnapshotRepository?
 
