@@ -5,6 +5,7 @@ public enum Whoop5FrameError: Error, Equatable {
     case unsupportedFormat(UInt8)
     case invalidDeclaredLength(Int)
     case incompleteFrame(expected: Int, actual: Int)
+    case trailingBytes(expected: Int, actual: Int)
     case headerChecksumMismatch
     case payloadChecksumMismatch
     case bufferLimitExceeded(actual: Int)
@@ -53,8 +54,11 @@ public enum Whoop5FrameDecoder {
         guard bytes.count >= totalLength else {
             throw Whoop5FrameError.incompleteFrame(expected: totalLength, actual: bytes.count)
         }
+        guard bytes.count == totalLength else {
+            throw Whoop5FrameError.trailingBytes(expected: totalLength, actual: bytes.count)
+        }
 
-        let frame = Array(bytes.prefix(totalLength))
+        let frame = bytes
         let suppliedHeaderCRC = readUInt16LE(frame, at: 6)
         let calculatedHeaderCRC = crc16Modbus(Array(frame[0..<6]))
         guard suppliedHeaderCRC == calculatedHeaderCRC else {
