@@ -400,6 +400,7 @@ final class SQLiteDatabase {
         var snapshotsAdded = 0
         var samplesAdded = 0
         var framesAdded = 0
+        var historicalRecordsAdded = 0
 
         try transaction {
             let existingSnapshotCount = try query("SELECT COUNT(*) FROM daily_snapshots") {
@@ -444,13 +445,14 @@ final class SQLiteDatabase {
             snapshotsAdded = max(0, newSnapshotCount - existingSnapshotCount)
             samplesAdded = max(0, newSampleCount - existingSampleCount)
             framesAdded = max(0, newFrameCount - existingFrameCount)
+            historicalRecordsAdded = max(0, newHistoricalRecordCount - existingHistoricalRecordCount)
         }
 
         return VITALArchiveImportSummary(
             snapshotsAdded: snapshotsAdded,
             samplesAdded: samplesAdded,
             rawFramesAdded: framesAdded,
-            historicalRecordsAdded: max(0, newHistoricalRecordCount - existingHistoricalRecordCount)
+            historicalRecordsAdded: historicalRecordsAdded
         )
     }
 
