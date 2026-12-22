@@ -257,6 +257,168 @@ final class StandardHeartRateParserTests: XCTestCase {
 }
 
 
+final class HRVWindowAnalyzerTests: XCTestCase {
+    func testCalculatesRMSSDFromThirtyAcceptedAdjacentRRIntervals() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let samples = (0..<30).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .rrIntervalMilliseconds,
+                value: index.isMultiple(of: 2) ? 800 : 810,
+                unit: "ms",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        }
+
+        let result = HRVWindowAnalyzer.analyze(samples: samples)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(result?.intervalCount, 30)
+        XCTAssertEqual(result?.successivePairCount, 29)
+    }
+
+    func testRejectedIntervalBreaksAdjacencyInsteadOfBridging() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var samples = (0..<15).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .rrIntervalMilliseconds,
+                value: 800 + Double(index % 2) * 10,
+                unit: "ms",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        }
+        samples.append(
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(15),
+                kind: .rrIntervalMilliseconds,
+                value: 3_000,
+                unit: "ms",
+                origin: .whoop,
+                quality: .rejected,
+                deviceID: "strap-A"
+            )
+        )
+        samples.append(contentsOf: (16..<31).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .rrIntervalMilliseconds,
+                value: 800 + Double(index % 2) * 10,
+                unit: "ms",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        })
+
+        XCTAssertNil(HRVWindowAnalyzer.analyze(samples: samples))
+    }
+
+    func testAnalyzerDoesNotMixSamplesFromDifferentDevices() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let samples = (0..<30).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index)),
+                kind: .rrIntervalMilliseconds,
+                value: 800 + Double(index % 2) * 10,
+                unit: "ms",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: index < 15 ? "strap-A" : "strap-B"
+            )
+        }
+
+        XCTAssertNil(HRVWindowAnalyzer.analyze(samples: samples))
+    }
+
+    func testAnalyzerRequiresEnoughSamplesInsideConfiguredWindow() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let samples = (0..<30).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index) * 10),
+                kind: .rrIntervalMilliseconds,
+                value: 800,
+                unit: "ms",
+                origin: .whoop,
+                quality: .accepted,
+                deviceID: "strap-A"
+            )
+        }
+
+        XCTAssertNil(HRVWindowAnalyzer.analyze(samples: samples))
+    }
+}
+
+final class VITALDataArchiveTests: XCTestCase {
+    func testJSONArchiveRoundTripsSnapshotsSamplesAndRawPayloads() throws {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let frameID = UUID()
+        let snapshot = DailySnapshot(date: date, latestHeartRateBPM: 72, origin: .whoop)
+        let sample = PhysiologicalSample(
+            timestamp: date,
+            kind: .heartRateBPM,
+            value: 72,
+            unit: "bpm",
+            origin: .whoop,
+            quality: .accepted,
+            deviceID: "strap-A",
+            sourceFrameID: frameID
+        )
+        let rawFrame = RawBLEFrame(
+            id: frameID,
+            receivedAt: date,
+            deviceID: "strap-A",
+            serviceUUID: "180D",
+            characteristicUUID: "2A37",
+            payload: Data([0x10, 0x48, 0x00]),
+            origin: .whoop
+        )
+
+        let archive = VITALDataArchive(
+            appVersion: "0.5.0",
+            exportedAt: date,
+            snapshots: [snapshot],
+            samples: [sample],
+            rawFrames: [rawFrame]
+        )
+        let decoded = try VITALDataArchive.decodeJSON(archive.jsonData())
+
+        XCTAssertEqual(decoded.archiveType, "vital-data-archive")
+        XCTAssertEqual(decoded.schemaVersion, VITALDataArchive.currentSchemaVersion)
+        XCTAssertEqual(decoded.snapshots.count, 1)
+        XCTAssertEqual(decoded.samples.first?.value, 72)
+        XCTAssertEqual(decoded.rawFrames.first?.payload, Data([0x10, 0x48, 0x00]))
+    }
+
+    func testArchiveExcludesDemoAndSimulatedData() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let real = DailySnapshot(date: date, origin: .whoop)
+        let demo = DailySnapshot(date: date.addingTimeInterval(86_400), origin: .demo)
+        let simulated = PhysiologicalSample(
+            timestamp: date,
+            kind: .heartRateBPM,
+            value: 100,
+            unit: "bpm",
+            origin: .simulated,
+            quality: .simulated
+        )
+
+        let archive = VITALDataArchive(
+            appVersion: "0.5.0",
+            snapshots: [real, demo],
+            samples: [simulated],
+            rawFrames: []
+        )
+
+        XCTAssertEqual(archive.snapshots.count, 1)
+        XCTAssertTrue(archive.samples.isEmpty)
+    }
+}
+
 final class DailySnapshotRepositoryTests: XCTestCase {
     func testUpsertReplacesSameCalendarDayAndPersists() async throws {
         let directory = FileManager.default.temporaryDirectory

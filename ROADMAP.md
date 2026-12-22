@@ -32,6 +32,7 @@
 - [ ] Define retention, export and backup policies for raw captures.
 
 ## Milestone 3 — validated analytics
+- [x] Short-term RMSSD analyzer over accepted contiguous RR observations with explicit sample-count and time-gap requirements; kept separate from nightly HRV/readiness.
 - [ ] HRV quality and ectopic-beat handling; compare independent implementations.
 - [ ] Personal baselines with minimum sample thresholds and confidence.
 - [ ] HRV analysis windows from contiguous validated RR series.
@@ -41,6 +42,7 @@
 - [ ] Compare VITAL outputs with external exports and known reference implementations.
 
 ## Milestone 4 — product polish
+- [x] Versioned JSON export for snapshots, physiological samples and original BLE payloads; demo and simulated data excluded.
 - [ ] Persist and migrate user settings and data safely.
 - [ ] Import Apple Health/CSV where technically and legally appropriate.
 - [ ] Export user data in documented formats.

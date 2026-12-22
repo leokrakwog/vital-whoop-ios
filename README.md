@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.4.0 (build 6)
+## Current milestone — 0.5.0 (build 7)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -20,6 +20,8 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - No client hello, proprietary command sequence, historical offload or record-specific physiological decoder is enabled yet.
 - Versioned SQLite database for daily snapshots, decoded HR/RR samples, original BLE payloads and device sync state.
+- Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.
+- Portable JSON archive export for persistent snapshots, physiological samples and raw BLE payloads, with an iOS share/save action.
 - Five-second coalescing for local database writes.
 - Isolated deterministic simulator for HR/RR interface testing. Simulated samples are not persisted and cannot enter real snapshots or readiness calculations.
 
@@ -37,12 +39,17 @@ GitHub Actions runs core tests on Ubuntu and builds an unsigned iOS IPA on a mac
 
 Download the VITAL-unsigned-IPA artifact from a successful workflow run. The artifact is unsigned and cannot be installed on the iPhone as-is. Signing with a free Apple ID through Sideloadly is a separate step; free signing normally expires after seven days. A green core test job does not replace the Xcode build, and a successful Xcode build does not prove BLE compatibility with the physical WHOOP.
 
+## Release 0.5.0
+
+This milestone adds short-term RR-based RMSSD analysis and a portable JSON archive export. Short-term RMSSD remains separate from nightly HRV and readiness. Exports contain snapshots, physiological samples and raw BLE payloads; simulated/demo values are excluded.
+
 ## Release 0.4.0
 
 This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 custom-channel acquisition. VITAL subscribes to supported notification characteristics, reassembles frames independently per channel, and stores the original notifications locally. It deliberately does not write to the command characteristic or initiate the proprietary session handshake.
 
 ## Release history
 
+- 0.5.0 (build 7): short-term RR-based RMSSD analysis, versioned JSON archive export and iOS share/save action.
 - 0.4.0 (build 6): broad BLE discovery, bounded reconnect, GATT discovery timeout, passive custom-channel subscriptions, raw notification archive, per-channel frame reassembly, stricter frame validation and expanded protocol tests.
 - 0.3.0 (build 5): versioned SQLite repository, JSON-to-SQLite migration, raw HR payload archive, decoded HR/RR samples, atomic batch writes and isolated sample simulator.
 - 0.2.2 (build 4): bounded persistence batching, lifecycle flush and BLE scan/connection timeouts.

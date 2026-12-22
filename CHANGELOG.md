@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (build 7)
+
+- Adds a conservative rolling short-term RMSSD analyzer over accepted RR intervals, with adjacency breaks for rejected beats, device isolation, time-gap checks and a minimum 30-interval threshold. This result is not used as nightly HRV or readiness.
+- Restores recent RR observations from SQLite and exposes the short-term RMSSD indicator on the Trends screen.
+- Adds a versioned JSON archive export containing persistent snapshots, physiological samples and original BLE payloads, with demo/simulated data excluded.
+- Adds an iOS share-sheet action to save or share the local archive.
+- Adds automated tests for RR window quality and archive round-trip/provenance.
+
+
 ## 0.4.0 (build 6)
 
 - Broad BLE discovery fallback; WHOOP service/name matches are ranked first.

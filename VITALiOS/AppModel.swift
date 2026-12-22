@@ -10,6 +10,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var storageStatus = "Preparazione database SQLite…"
     @Published private(set) var storedSampleCount = 0
     @Published private(set) var storedRawFrameCount = 0
+    @Published private(set) var shortTermHRV: HRVWindowResult?
+    @Published private(set) var shortTermHRVStatus = "In attesa di almeno 30 intervalli RR validi."
+    @Published private(set) var isPreparingExport = false
+    @Published private(set) var exportStatus = "Nessun archivio esportato."
+    @Published private(set) var dataExportURL: URL?
 
     // The simulator is deliberately isolated from today's snapshot, real history,
     // persistence and readiness calculations.
@@ -23,6 +28,7 @@ final class AppModel: ObservableObject {
     private var pendingSnapshot: DailySnapshot?
     private var pendingSamples: [PhysiologicalSample] = []
     private var pendingRawFrames: [RawBLEFrame] = []
+    private var recentRRIntervals: [PhysiologicalSample] = []
     private var persistenceTask: Task<Void, Never>?
     private var simulatorTask: Task<Void, Never>?
 
@@ -106,6 +112,12 @@ final class AppModel: ObservableObject {
             )
         }
 
+        recentRRIntervals.append(contentsOf: samples.filter { $0.kind == .rrIntervalMilliseconds })
+        if recentRRIntervals.count > 5_000 {
+            recentRRIntervals.removeFirst(recentRRIntervals.count - 5_000)
+        }
+        updateShortTermHRV()
+
         let calendar = Calendar.current
         let todayStart = calendar.startOfDay(for: timestamp)
         var snapshot: DailySnapshot
@@ -173,6 +185,9 @@ final class AppModel: ObservableObject {
             let records = try await repository.allSnapshots().filter { $0.origin.isPersistableUserData }
             let sampleCount = try await repository.sampleCount(origin: .whoop)
             let rawCount = try await repository.rawFrameCount()
+            let recentSamples = try await repository.latestSamples(limit: 5_000, origin: .whoop)
+            recentRRIntervals = recentSamples.filter { $0.kind == .rrIntervalMilliseconds }
+            updateShortTermHRV()
             storedSampleCount = sampleCount
             storedRawFrameCount = rawCount
 
@@ -270,6 +285,58 @@ final class AppModel: ObservableObject {
             pendingSamples.insert(contentsOf: samples, at: 0)
             pendingRawFrames.insert(contentsOf: frames, at: 0)
             storageStatus = "Errore salvataggio SQLite: \(error.localizedDescription) · dati mantenuti in coda."
+        }
+    }
+
+    private func updateShortTermHRV() {
+        if let result = HRVWindowAnalyzer.analyze(samples: recentRRIntervals) {
+            shortTermHRV = result
+            shortTermHRVStatus = "RMSSD breve su \(result.intervalCount) intervalli RR accettati. Non è HRV notturna."
+        } else {
+            shortTermHRV = nil
+            shortTermHRVStatus = "Servono almeno 30 intervalli RR accettati e una sequenza sufficientemente continua negli ultimi 120 secondi."
+        }
+    }
+
+    /// Flushes pending writes and creates a portable JSON archive in the temporary
+    /// directory. The archive includes snapshots, decoded samples and original BLE
+    /// payloads; sample/frame counts are capped at 50,000 per table for one export.
+    func prepareDataExport() async {
+        guard !isPreparingExport else { return }
+        guard let repository else {
+            exportStatus = "Database locale non disponibile."
+            return
+        }
+
+        isPreparingExport = true
+        defer { isPreparingExport = false }
+        exportStatus = "Finalizzazione delle scritture e preparazione archivio…"
+        await flushPendingSave()
+
+        do {
+            let snapshots = try await repository.allSnapshots()
+                .filter { $0.origin.isPersistableUserData }
+            let samples = try await repository.latestSamples(limit: 50_000)
+                .filter { $0.origin.isPersistableUserData }
+            let frames = try await repository.rawFrames(limit: 50_000)
+                .filter { $0.origin.isPersistableUserData }
+
+            let archive = VITALDataArchive(
+                appVersion: "0.5.0 (build 7)",
+                snapshots: snapshots,
+                samples: samples,
+                rawFrames: frames
+            )
+            let data = try archive.jsonData()
+            let filename = "VITAL-export-\(Int(Date.now.timeIntervalSince1970)).json"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+            try data.write(to: url, options: .atomic)
+
+            dataExportURL = url
+            exportStatus = "Archivio pronto · \(snapshots.count) giornate · \(samples.count) campioni · \(frames.count) frame raw."
+        } catch {
+            dataExportURL = nil
+            exportStatus = "Esportazione non riuscita: \(error.localizedDescription)"
         }
     }
 

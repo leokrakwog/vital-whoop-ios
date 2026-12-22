@@ -209,6 +209,48 @@ struct DeviceView: View {
                             .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
+                        SectionHeading(
+                            title: "Esportazione dati",
+                            subtitle: "Crea un archivio JSON locale con snapshot, campioni fisiologici e payload BLE originali."
+                        )
+                        Button {
+                            Task { await model.prepareDataExport() }
+                        } label: {
+                            HStack {
+                                if model.isPreparingExport {
+                                    ProgressView().tint(.black)
+                                } else {
+                                    Image(systemName: "square.and.arrow.down")
+                                }
+                                Text(model.isPreparingExport ? "Preparazione…" : "Prepara archivio JSON")
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(VITALTheme.accent)
+                        .foregroundStyle(.black)
+                        .disabled(model.isPreparingExport)
+
+                        if let url = model.dataExportURL {
+                            ShareLink(item: url, preview: SharePreview("VITAL data archive")) {
+                                Label("Condividi o salva archivio", systemImage: "square.and.arrow.up")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(VITALTheme.accent)
+                        }
+                        Text(model.exportStatus)
+                            .font(.system(size: 11))
+                            .foregroundStyle(VITALTheme.muted)
+                        Text("I payload binari sono inclusi come Base64. Per evitare esportazioni eccessive, il file contiene al massimo gli ultimi 50.000 campioni e 50.000 frame.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
+                    }
+                    Panel {
                         SectionHeading(title: "Limiti di questa fase")
                         Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali di notifica WHOOP 5.0 quando esposti dal dispositivo. I frame vengono ricomposti e validati a livello di envelope, mentre i payload grezzi sono conservati in SQLite. Non viene inviato il client hello né alcun comando proprietario: pairing/sessione applicativa, decodifica dei record storici e backfill restano da verificare su firmware 50.41.1.0.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
