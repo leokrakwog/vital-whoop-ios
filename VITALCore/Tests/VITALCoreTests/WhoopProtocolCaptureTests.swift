@@ -70,7 +70,7 @@ final class WhoopProtocolCaptureTests: XCTestCase {
             appVersion: "0.15.3 (build 22)"
         )
         let archive = result.archive
-        XCTAssertEqual(archive.frames.map(\\.packetType), [49, 47, 56])
+        XCTAssertEqual(archive.frames.map { $0.packetType }, [49, 47, 56])
         XCTAssertEqual(archive.frames[0].rawFrame, Data(type49))
         XCTAssertEqual(archive.frames[1].rawFrame, Data(type47))
         XCTAssertEqual(archive.frames[2].rawFrame, Data(type56))
