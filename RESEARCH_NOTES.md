@@ -111,3 +111,6 @@ VITAL reads the standard BLE Device Information Service (0x180A) characteristics
 
 
 Device Information Service reads are asynchronous. Discovery callbacks only schedule reads; returned UTF-8 strings are parsed in `peripheral(_:didUpdateValueFor:error:)`. The serial number (2A25) is not requested.
+
+
+Device Information callback structure was rechecked after CI: `didDiscoverCharacteristicsFor` only schedules the reads, and the returned values are decoded in `didUpdateValueFor`. The delegate implementation contains one notification-state callback and one value-update callback.

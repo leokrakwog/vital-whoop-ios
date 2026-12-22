@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.2 (build 15)
+
+- Removes a stale duplicate CoreBluetooth delegate fragment in the Device Information characteristic-discovery callback.
+- Keeps asynchronous Device Information value parsing exclusively in `didUpdateValueFor`, after the characteristic data is actually returned.
+
+
 ## 0.10.1 (build 14)
 
 - Fixes Device Information Service value handling by parsing manufacturer/model/hardware/firmware strings in the CoreBluetooth value-update callback, after the characteristic read completes.

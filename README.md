@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.10.1 (build 14)
+## Current milestone — 0.10.2 (build 15)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -69,6 +69,7 @@ This milestone hardens BLE discovery/reconnection and begins passive WHOOP 5.0 c
 
 ## Release history
 
+- 0.10.2 (build 15): remove a stale duplicate delegate fragment; Device Information reads are parsed only after CoreBluetooth returns the value.
 - 0.10.1 (build 14): correct asynchronous Device Information characteristic reads by parsing values in the CoreBluetooth value callback.
 - 0.10.0 (build 13): read-only Device Information Service model, hardware, manufacturer and firmware display; serial is not collected.
 - 0.9.0 (build 12): realtime packet-40 HR/RR decoder and sample ingestion with distinct strap and receive timestamps.
