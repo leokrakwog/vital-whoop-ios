@@ -127,6 +127,85 @@ final class SQLiteDatabase {
         }
     }
 
+    /// Stores one historical chunk and advances its opaque checkpoint in the same
+    /// transaction. The caller must only invoke this after validating the protocol's
+    /// chunk-completion boundary; a failed insert leaves the previous cursor untouched.
+    func commitSyncBatch(
+        deviceID: String,
+        samples: [PhysiologicalSample],
+        rawFrames: [RawBLEFrame],
+        cursor: Data,
+        committedAt: Date
+    ) throws {
+        let normalizedDeviceID = deviceID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedDeviceID.isEmpty else {
+            throw VITALStorageError.invalidValue("ID dispositivo vuoto")
+        }
+
+        let deviceSamples = samples.filter {
+            $0.origin == .whoop && $0.value.isFinite && $0.deviceID == normalizedDeviceID
+        }
+        let deviceFrames = rawFrames.filter {
+            $0.origin == .whoop && $0.deviceID == normalizedDeviceID
+        }
+        let encodedCursor = cursor.base64EncodedString()
+
+        try transaction {
+            try insert(samples: deviceSamples)
+            try insert(rawFrames: deviceFrames)
+            try execute(
+                """
+                INSERT INTO device_sync_state(device_id, last_seen_at, last_sync_at, cursor, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    last_seen_at = excluded.last_seen_at,
+                    last_sync_at = excluded.last_sync_at,
+                    cursor = excluded.cursor,
+                    updated_at = excluded.updated_at
+                """,
+                bindings: [
+                    .text(normalizedDeviceID),
+                    .real(committedAt.timeIntervalSince1970),
+                    .real(committedAt.timeIntervalSince1970),
+                    .text(encodedCursor),
+                    .real(committedAt.timeIntervalSince1970)
+                ]
+            )
+        }
+    }
+
+    func deviceSyncState(deviceID: String) throws -> DeviceSyncState? {
+        let rows: [DeviceSyncState] = try query(
+            """
+            SELECT device_id, last_seen_at, last_sync_at, cursor, updated_at
+            FROM device_sync_state WHERE device_id = ?
+            LIMIT 1
+            """,
+            bindings: [.text(deviceID)]
+        ) { statement in
+            guard let storedDeviceID = sqliteText(statement, 0) else {
+                throw VITALStorageError.decodingFailed("ID dispositivo sync mancante")
+            }
+            let lastSeen = sqlite3_column_type(statement, 1) == SQLITE_NULL
+                ? nil : Date(timeIntervalSince1970: sqlite3_column_double(statement, 1))
+            let lastSync = sqlite3_column_type(statement, 2) == SQLITE_NULL
+                ? nil : Date(timeIntervalSince1970: sqlite3_column_double(statement, 2))
+            let encodedCursor = sqliteText(statement, 3)
+            let cursor = encodedCursor.flatMap { Data(base64Encoded: $0) }
+            guard encodedCursor == nil || cursor != nil else {
+                throw VITALStorageError.decodingFailed("cursor dispositivo non valido")
+            }
+            return DeviceSyncState(
+                deviceID: storedDeviceID,
+                lastSeenAt: lastSeen,
+                lastSyncAt: lastSync,
+                cursor: cursor,
+                updatedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 4))
+            )
+        }
+        return rows.first
+    }
+
     private func insert(samples: [PhysiologicalSample]) throws {
         for sample in samples where sample.origin.isPersistableUserData && sample.value.isFinite {
             try execute(
