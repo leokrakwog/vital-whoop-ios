@@ -2,12 +2,12 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.16.1 (build 24)
+## Current milestone — 0.16.2 (build 25)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
 - Platform-pure Swift core package with SQLite-backed local storage.
-- Five-minute RR time-domain analysis: RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR, with explicit sample, continuity and quality gates. Ectopic-beat correction and full signal-quality classification remain future work.
+- Five-minute RR time-domain analysis: RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR, with explicit sample, continuity and quality gates. A non-correcting local-median screen reports statistical RR outlier candidates; it never labels ectopic beats or arrhythmias, modifies source values, or feeds readiness. Validated ectopic-beat handling remains future work.
 - Provisional personal-baseline readiness composite. It is not WHOOP Recovery and is not clinically validated.
 - Rolling 28-day personal baseline builder, requiring at least seven valid daily observations per metric.
 - Edwards-style zone-weighted training-load calculator. It is not mapped to WHOOP's 0–21 Strain scale.

@@ -101,6 +101,33 @@ struct TrendsView: View {
                             .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
+                        SectionHeading(
+                            title: "Screening qualità RR",
+                            subtitle: "Ricerca non correttiva di intervalli lontani dalla mediana locale"
+                        )
+                        if let assessment = model.rrQualityAssessment {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("\(assessment.localOutlierCandidateCount)")
+                                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                                    .foregroundStyle(assessment.localOutlierCandidateCount > 0 ? VITALTheme.warning : VITALTheme.accent)
+                                Text("candidati su \(assessment.assessedIntervalCount) RR valutabili")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(VITALTheme.muted)
+                                Spacer()
+                            }
+                            Text("Intervalli RR accettati: \(assessment.acceptedIntervalCount) · scartati prima dello screening: \(assessment.rejectedIntervalCount) · soglia: \(Int(assessment.thresholdMilliseconds)) ms")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(VITALTheme.muted)
+                        } else {
+                            Text("Servono almeno 6 intervalli RR accettati e un contesto locale continuo per eseguire lo screening.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(VITALTheme.muted)
+                        }
+                        Text("I candidati sono soltanto anomalie statistiche da revisionare: non identificano battiti ectopici o aritmie. VITAL non modifica né interpola i campioni e questo screening non alimenta PRV, Readiness o carico.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
+                    }
+                    Panel {
                         SectionHeading(title: "Baseline personale")
                         Text("VITAL userà una finestra mobile (inizialmente 28 giorni), con requisiti minimi di campionamento e indicazione esplicita della confidenza. Durante la calibrazione eviteremo di mostrare conclusioni troppo sicure.")
                             .font(.system(size: 13)).foregroundStyle(VITALTheme.muted)

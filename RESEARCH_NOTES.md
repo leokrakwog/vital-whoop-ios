@@ -155,3 +155,17 @@ The user supplied MAVERICK-50.41.1.0.zbin(2).zip. The ZIP contains one file, mav
 The decompressed image's printable firmware strings include Maverick BLE command handlers for Abort Historical Transmits, Send Historical Data, Historical Result and Enable/Disable High Frequency Historical Sync. It also contains BLE historical state-machine log labels for awaiting metadata start/end, historical data bursts, transfer termination, retry/backstop timeouts, and response/ACK handling. Flash-layer strings describe read/write/oldest/trim pointers and wrap counts. This confirms that the supplied 50.41.1.0 image contains a historical-transfer implementation; strings do not establish the exact type-49 field offsets, cursor byte order, or ACK payload contract.
 
 The receive-only VITAL milestone therefore classifies START/END/COMPLETE from the validated type-49 command byte, preserves the complete END payload/frame, and stages type-47 records until END. It does not interpret trim fields, advance a cursor, request history or acknowledge a chunk. A sanitized physical 50.41.1.0 capture is still required before those operations can be enabled.
+
+
+## RR quality screening — 2026-12-23
+
+VITAL 0.16.2 adds a diagnostic-only local-median screen over accepted RR intervals. It uses a configurable deviation threshold (initial default 250 ms), requires a local neighborhood, and splits the sequence at rejected/implausible intervals and gaps. It reports candidate counts only. It does not modify, interpolate, delete or reclassify any source interval and it does not feed PRV, readiness or training-load calculations.
+
+The 250 ms default is a starting screen, not a universal physiological limit. Kubios documents a 250 ms "medium" threshold at 60 bpm for its threshold-based artefact correction and states that thresholds are adjusted for mean heart rate and should be selected individually. VITAL does not copy Kubios' correction behavior or present this screen as equivalent to Kubios' automatic dRR algorithm.
+
+The 2026 guidelines for rigor and reproducibility in HRV research emphasize that automated outlier flags are not necessarily artefacts, recommend careful review, and call for transparent reporting of removed/corrected intervals. They also note that excluding abnormal intervals can create selection bias. For that reason VITAL surfaces candidates without asserting ectopy or applying corrections. Actual ectopic-beat handling remains open pending independent reference comparisons and real device captures.
+
+References:
+- Kubios HRV User's Guide 3.2, section 3.2, Artefact correction algorithms: https://www.kubios.com/downloads/Kubios_HRV_Users_Guide_3_2_0.pdf
+- Guidelines for rigor and reproducibility of heart rate variability within human cardiovascular research (2026): https://journals.physiology.org/doi/full/10.1152/ajpheart.00041.2026
+- Task Force of the European Society of Cardiology and the North American Society of Pacing and Electrophysiology, Heart rate variability: standards of measurement, physiological interpretation and clinical use: https://www.ahajournals.org/doi/10.1161/01.CIR.93.5.1043

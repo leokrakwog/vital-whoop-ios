@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.2 (build 25)
+
+- Adds a conservative, non-correcting local-median RR anomaly screen with gap/rejection segmentation and transparent assessment counts.
+- Exposes possible statistical outlier candidates in Trends without modifying RR samples or feeding PRV, Readiness or cardiovascular load.
+- Adds synthetic tests for stable series, isolated deviations, rejected intervals, long gaps, device isolation and invalid parameters.
+- Keeps ectopic-beat identification/correction explicitly unimplemented pending independent validation and real WHOOP captures.
+
+
 ## 0.16.1 (build 24)
 
 - Expands the offline type-47 reference decoder to historical layouts R16/R17 ECG and R22 queued-channel records, preserving raw sample/flag/metadata values without clinical interpretation.
