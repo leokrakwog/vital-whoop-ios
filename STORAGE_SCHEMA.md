@@ -32,7 +32,7 @@ One reassembled type-47 record per row: device ID, packet layout, optional heade
 
 ### `device_sync_state`
 
-One row per device for last-seen time, last-sync time and an opaque cursor. The public `DeviceSyncState` model exposes the cursor as `Data`; SQLite stores a reversible Base64 representation in the existing TEXT column. `DailySnapshotRepository.commitSyncBatch` writes a device's WHOOP samples, raw frames and next cursor in one `BEGIN IMMEDIATE` transaction. The new `commitHistoricalSyncBatch` additionally inserts typed historical records within that same transaction. A failed insert rolls back the cursor update as well. The caller must validate the protocol's chunk-completion boundary before calling this API; VITAL does not currently run a WHOOP history offload or send acknowledgements.
+One row per device for last-seen time, last-sync time and an opaque cursor. The public `DeviceSyncState` model exposes the cursor as `Data`; SQLite stores a reversible Base64 representation in the existing TEXT column. `DailySnapshotRepository.commitSyncBatch` writes a device's WHOOP samples, raw frames and next cursor in one `BEGIN IMMEDIATE` transaction. The new `commitHistoricalSyncBatch` additionally inserts typed historical records within that same transaction. A failed insert rolls back the cursor update as well. The caller validates the protocol's chunk-completion boundary before calling this API. The iOS WHOOP path now performs CLIENT_HELLO, command 22 history requests, validated type-49 chunk handling and command 23 acknowledgements only after the chunk records, raw END frame and opaque token are committed atomically. The stored cursor is a local audit checkpoint; the wearable's resume behavior remains governed by its own token acknowledgement.
 
 ### `schema_migrations`
 
@@ -50,7 +50,7 @@ Applied schema version, migration name and application timestamp.
 
 - Portable JSON archive export and validated non-destructive restore are implemented for snapshots, physiological samples, original BLE payloads and decoded historical records. Archive schema v2 remains backward-compatible with v1 imports.
 - No raw-frame retention policy yet; storage size should be monitored once live collection is tested.
-- WHOOP 5 realtime packet type 40 is decoded into HR/RR samples. Type-47 records R18/R20/R21/R26 are structurally decoded and stored with their original complete frame. Event families and the WHOOP-specific offload state machine remain unimplemented. The checkpoint API is storage groundwork only.
+- WHOOP 5 realtime packet type 40 is decoded into HR/RR samples. Type-47 reference layouts are decoded offline for analysis, while the live receive path enforces `opaqueOnly` until matching physical-firmware captures validate the layouts. Type-49 history boundaries and the normal chunk/ACK state machine are implemented; synthetic CI coverage does not replace physical-device validation.
 - The current iOS BLE path has not yet been validated against the physical WHOOP 5.0 firmware 50.41.1.0.
 
 

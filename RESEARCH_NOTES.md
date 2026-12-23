@@ -154,7 +154,7 @@ The user supplied MAVERICK-50.41.1.0.zbin(2).zip. The ZIP contains one file, mav
 
 The decompressed image's printable firmware strings include Maverick BLE command handlers for Abort Historical Transmits, Send Historical Data, Historical Result and Enable/Disable High Frequency Historical Sync. It also contains BLE historical state-machine log labels for awaiting metadata start/end, historical data bursts, transfer termination, retry/backstop timeouts, and response/ACK handling. Flash-layer strings describe read/write/oldest/trim pointers and wrap counts. This confirms that the supplied 50.41.1.0 image contains a historical-transfer implementation; strings do not establish the exact type-49 field offsets, cursor byte order, or ACK payload contract.
 
-The receive-only VITAL milestone therefore classifies START/END/COMPLETE from the validated type-49 command byte, preserves the complete END payload/frame, and stages type-47 records until END. It does not interpret trim fields, advance a cursor, request history or acknowledge a chunk. A sanitized physical 50.41.1.0 capture is still required before those operations can be enabled.
+The current VITAL implementation classifies type-49 START/END/COMPLETE boundaries from CRC-validated frames, extracts the original eight-byte END token only when it is fully inside the declared payload, persists each completed chunk and its raw END frame/token atomically, and sends command 23 only after that commit succeeds. It does not interpret trim fields or issue destructive maintenance commands. Physical validation against a sanitized capture from the exact installed 50.41.1.0 strap remains outstanding.
 
 
 ## RR quality screening — 2026-12-23
