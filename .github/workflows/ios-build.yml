@@ -49,6 +49,7 @@ jobs:
           unzip -q "$ARCHIVE" -d "$INSTALL_ROOT"
           "$INSTALL_ROOT/xcodegen/install.sh" "$PREFIX"
           echo "$PREFIX/bin" >> "$GITHUB_PATH"
+          export PATH="$PREFIX/bin:$PATH"
           xcodegen --version
       - name: Build and package unsigned IPA
         run: bash scripts/build_unsigned_ipa.sh
