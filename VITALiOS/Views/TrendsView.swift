@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import VITALCore
 
 struct TrendsView: View {
     @EnvironmentObject private var model: AppModel

@@ -59,7 +59,7 @@ final class BaselineAssessmentTests: XCTestCase {
                 daysAgo: day,
                 hrv: day <= 8 ? 50 : nil,
                 rhr: day <= 5 ? 55 : nil,
-                respiratory: day <= 10 ? 15 : 90,
+                respiratory: 90,
                 counts: .init(hrvWindows: day <= 8 ? 1 : 0,
                               restingHeartRateNights: day <= 5 ? 1 : 0,
                               respiratoryRateNights: 1),
