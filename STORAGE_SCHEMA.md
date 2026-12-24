@@ -7,7 +7,8 @@ Database path on iOS: `Application Support/VITAL/vital.sqlite`. SQLite is access
 Migrations are recorded in `schema_migrations` and run transactionally during repository initialization.
 
 - **Version 1 — initial storage:** `daily_snapshots`, `physiological_samples`, `raw_ble_frames` and indexes.
-- **Version 2 — synchronization state:** `device_sync_state`, reserved for future historical offload cursors.
+- **Version 2 — synchronization state:** `device_sync_state`, used by the actor-isolated durable checkpoint API.
+- **Version 3 — historical records:** `historical_records`, storing decoded WHOOP type-47 metadata/payload, the complete validated frame, phone receive time, channel identity and decoder version. Exact duplicate frames are ignored per device and notification channel.
 
 The old `daily-snapshots.json` file is decoded with ISO-8601 dates, imported only if the new snapshot table is empty, and then renamed to `daily-snapshots.json.migrated`. The backup is deliberately retained. Import filters out demo/simulated snapshots.
 
@@ -23,11 +24,15 @@ One scalar value per observation: UUID, timestamp, kind, value, unit, origin, qu
 
 ### `raw_ble_frames`
 
-Original BLE characteristic notification bytes, timestamp, device identifier, service UUID, characteristic UUID and data origin. Current live ingestion archives standard Heart Rate Measurement (`180D` / `2A37`) payloads. The custom WHOOP service is currently inspected read-only and is not yet subscribed to for proprietary notifications.
+Original BLE characteristic notification bytes, timestamp, device identifier, service UUID, characteristic UUID and data origin. Live ingestion archives standard Heart Rate Measurement (`180D` / `2A37`) payloads and the original fragments received on the four WHOOP 5 custom notification channels.
+
+### `historical_records`
+
+One reassembled type-47 record per row: device ID, packet layout, optional header fields (record index and strap timestamp), phone receive timestamp, service/characteristic UUID, full validated frame bytes, decoded typed payload JSON and decoder version. Unknown or length-mismatched layouts are stored as opaque payloads while retaining their complete raw frame. Deduplication uses exact raw-frame bytes within a device/channel pair, not a guessed sequence-only identity.
 
 ### `device_sync_state`
 
-One row per device for last-seen time, last-sync time and an opaque cursor. The table exists for future resumable historical offload; no WHOOP cursor is written at this milestone.
+One row per device for last-seen time, last-sync time and an opaque cursor. The public `DeviceSyncState` model exposes the cursor as `Data`; SQLite stores a reversible Base64 representation in the existing TEXT column. `DailySnapshotRepository.commitSyncBatch` writes a device's WHOOP samples, raw frames and next cursor in one `BEGIN IMMEDIATE` transaction. The new `commitHistoricalSyncBatch` additionally inserts typed historical records within that same transaction. A failed insert rolls back the cursor update as well. The caller validates the protocol's chunk-completion boundary before calling this API. The iOS WHOOP path now performs CLIENT_HELLO, command 22 history requests, validated type-49 chunk handling and command 23 acknowledgements only after the chunk records, raw END frame and opaque token are committed atomically. The stored cursor is a local audit checkpoint; the wearable's resume behavior remains governed by its own token acknowledgement.
 
 ### `schema_migrations`
 
@@ -39,11 +44,16 @@ Applied schema version, migration name and application timestamp.
 
 ## Atomic ingestion
 
-`recordBatch(snapshot:samples:rawFrames:)` writes the compact daily snapshot, decoded scalar observations and their original payload frames inside one `BEGIN IMMEDIATE` transaction. If an insertion fails, SQLite rolls the entire batch back. UUID primary keys and `INSERT OR IGNORE` protect against duplicate sample/frame insertion.
+`recordBatch(snapshot:samples:rawFrames:)` writes the compact daily snapshot, decoded scalar observations and their original payload frames inside one `BEGIN IMMEDIATE` transaction. `commitSyncBatch(deviceID:samples:rawFrames:cursor:committedAt:)` provides the equivalent durable boundary for one historical chunk and its opaque cursor. Both roll back on failure. UUID primary keys and `INSERT OR IGNORE` protect against duplicate sample/frame insertion.
 
 ## Known limitations
 
-- No database backup/export interface yet.
+- Portable JSON archive export and validated non-destructive restore are implemented for snapshots, physiological samples, original BLE payloads and decoded historical records. Archive schema v2 remains backward-compatible with v1 imports.
 - No raw-frame retention policy yet; storage size should be monitored once live collection is tested.
-- No proprietary WHOOP records are currently captured or decoded.
+- WHOOP 5 realtime packet type 40 is decoded into HR/RR samples. Type-47 reference layouts are decoded offline for analysis, while the live receive path enforces `opaqueOnly` until matching physical-firmware captures validate the layouts. Type-49 history boundaries and the normal chunk/ACK state machine are implemented; synthetic CI coverage does not replace physical-device validation.
 - The current iOS BLE path has not yet been validated against the physical WHOOP 5.0 firmware 50.41.1.0.
+
+
+## Protocol-capture export (no database schema change)
+
+VITAL reconstructs protocol captures on demand from the existing `raw_ble_frames` rows, grouped by the original GATT characteristic and replayed through the same bounded frame reassembler and CRC validation used during live reception. The dedicated JSON export contains only complete incoming packet types 47, 49 and 56 with their exact bytes, channel UUID and receive timestamp plus non-serial model/hardware/firmware metadata. It excludes realtime packet type 40, decoded physiological samples, the Bluetooth peripheral identifier and serial number. This export does not add a new SQLite table and does not change the main VITAL archive format.

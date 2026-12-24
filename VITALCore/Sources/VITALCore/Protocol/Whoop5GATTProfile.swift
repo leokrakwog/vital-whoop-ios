@@ -1,7 +1,7 @@
 import Foundation
 
-/// Public, read-only identifiers for the documented WHOOP 5.0/MG GATT profile.
-/// VITAL deliberately exposes the command UUID as metadata only; it never writes to it.
+/// Public identifiers for the documented WHOOP 5.0/MG GATT profile.
+/// VITAL uses the command characteristic for CLIENT_HELLO and normal historical read/result commands.
 public enum Whoop5GATTProfile {
     public static let serviceUUID = "fd4b0001-cce1-4033-93ce-002d5875f58a"
     public static let commandCharacteristicUUID = "fd4b0002-cce1-4033-93ce-002d5875f58a"

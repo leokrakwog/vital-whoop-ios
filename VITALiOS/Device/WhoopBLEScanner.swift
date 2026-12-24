@@ -14,7 +14,18 @@ struct NearbyDevice: Identifiable {
 
 @MainActor
 final class WhoopBLEScanner: NSObject, ObservableObject {
+    private enum CommandWriteKind: Equatable {
+        case clientHello
+        case historyRequest
+        case historyAcknowledgement
+    }
+    private struct QueuedCommandWrite {
+        let kind: CommandWriteKind
+        let data: Data
+    }
+
     private static let serviceUUID = CBUUID(string: Whoop5GATTProfile.serviceUUID)
+    private static let commandCharacteristicUUID = CBUUID(string: Whoop5GATTProfile.commandCharacteristicUUID)
     private static let heartRateServiceUUID = CBUUID(string: "180D")
     private static let heartRateMeasurementUUID = CBUUID(string: "2A37")
     private static let batteryServiceUUID = CBUUID(string: "180F")
@@ -35,6 +46,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var devices: [NearbyDevice] = []
     @Published private(set) var isScanning = false
     @Published private(set) var connectedDeviceName: String?
+    @Published private(set) var connectedDeviceIdentifier: String?
     @Published private(set) var heartRateBPM: Int?
     @Published private(set) var latestRRIntervals: [Double] = []
     @Published private(set) var latestHeartRateEvent: HeartRateNotificationEvent?
@@ -50,6 +62,12 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var whoopFramesDecoded = 0
     @Published private(set) var whoopFrameErrors = 0
     @Published private(set) var latestWhoopFrameSummary: String?
+    @Published private(set) var whoopHistorySyncReady = false
+    @Published private(set) var isWhoopHistorySyncActive = false
+    @Published private(set) var whoopHistorySyncStatus = "In attesa della connessione WHOOP."
+    @Published private(set) var acknowledgedHistoricalChunks = 0
+    let historicalRecordEvents = PassthroughSubject<WhoopHistoricalRecordNotificationEvent, Never>()
+    let historicalMetadataEvents = PassthroughSubject<WhoopHistoricalMetadataNotificationEvent, Never>()
 
     private var central: CBCentralManager!
     private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
@@ -64,6 +82,16 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private var serviceDiscoveryTimeoutTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var notificationPipeline = Whoop5NotificationPipeline()
+    private var commandCharacteristic: CBCharacteristic?
+    private var supportedWhoopNotificationChannels: Set<String> = []
+    private var queuedCommandWrites: [QueuedCommandWrite] = []
+    private var inFlightCommandWrite: QueuedCommandWrite?
+    private var clientHelloQueued = false
+    private var clientHelloAccepted = false
+    private var clientHelloTimeoutTask: Task<Void, Never>?
+    private var historyRequestSequence: UInt8?
+    private var nextWhoopCommandSequence: UInt8 = 2
+    private var historyWatchdogTask: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -241,6 +269,182 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         }
     }
 
+    /// Starts another historical pass. The first pass is launched automatically after
+    /// CLIENT_HELLO has been accepted by the strap.
+    func requestHistoricalSync() {
+        guard whoopHistorySyncReady else {
+            whoopHistorySyncStatus = "Sincronizzazione non pronta: attendo CLIENT_HELLO."
+            return
+        }
+        guard !isWhoopHistorySyncActive else {
+            whoopHistorySyncStatus = "Sincronizzazione storico già in corso."
+            return
+        }
+        guard commandCharacteristic != nil else {
+            whoopHistorySyncStatus = "Caratteristica comando WHOOP non disponibile."
+            return
+        }
+
+        let sequence = takeWhoopCommandSequence()
+        historyRequestSequence = sequence
+        isWhoopHistorySyncActive = true
+        whoopHistorySyncStatus = "Invio SEND_HISTORICAL_DATA (22)…"
+        enqueueCommandWrite(
+            kind: .historyRequest,
+            bytes: Whoop5CommandCodec.historyRequestFrame(sequence: sequence)
+        )
+        armHistoryWatchdog()
+    }
+
+    /// Sends command 23 only after AppModel confirms the HISTORY_END chunk and
+    /// its raw boundary frame have committed to SQLite in one transaction.
+    func acknowledgeHistoricalChunk(_ endToken: Data) {
+        guard endToken.count == 8 else {
+            whoopHistorySyncStatus = "ACK sospeso: token HISTORY_END non valido (servono 8 byte)."
+            return
+        }
+        guard whoopHistorySyncReady, commandCharacteristic != nil else {
+            whoopHistorySyncStatus = "ACK sospeso: sessione WHOOP non pronta."
+            return
+        }
+
+        do {
+            let sequence = takeWhoopCommandSequence()
+            let frame = try Whoop5CommandCodec.historyAcknowledgementFrame(
+                sequence: sequence,
+                endToken: endToken
+            )
+            whoopHistorySyncStatus = "Chunk salvato in SQLite · invio ACK 23 con token originale…"
+            enqueueCommandWrite(kind: .historyAcknowledgement, bytes: frame)
+        } catch {
+            whoopHistorySyncStatus = "ACK non generato: \(error.localizedDescription)"
+        }
+    }
+
+    private func takeWhoopCommandSequence() -> UInt8 {
+        let value = nextWhoopCommandSequence
+        nextWhoopCommandSequence &+= 1
+        return value
+    }
+
+    private func enqueueCommandWrite(kind: CommandWriteKind, bytes: [UInt8]) {
+        queuedCommandWrites.append(QueuedCommandWrite(kind: kind, data: Data(bytes)))
+        pumpCommandWriteQueue()
+    }
+
+    private func pumpCommandWriteQueue() {
+        guard inFlightCommandWrite == nil,
+              !queuedCommandWrites.isEmpty,
+              let peripheral = connectedPeripheral,
+              let characteristic = commandCharacteristic else { return }
+        guard characteristic.properties.contains(.write) else {
+            whoopHistorySyncStatus = "La caratteristica comando non supporta write con risposta: nessun comando inviato."
+            queuedCommandWrites.removeAll()
+            return
+        }
+
+        let next = queuedCommandWrites.removeFirst()
+        inFlightCommandWrite = next
+        peripheral.writeValue(next.data, for: characteristic, type: .withResponse)
+    }
+
+    private func maybeStartWhoopClientHello() {
+        guard !clientHelloQueued, !clientHelloAccepted,
+              !supportedWhoopNotificationChannels.isEmpty,
+              Set(activeNotificationChannels) == supportedWhoopNotificationChannels else { return }
+        guard commandCharacteristic?.properties.contains(.write) == true else {
+            whoopHistorySyncStatus = "Canali di notifica attivi, ma la caratteristica comando non espone write con risposta."
+            return
+        }
+
+        clientHelloQueued = true
+        whoopHistorySyncStatus = "Canali WHOOP sottoscritti · invio CLIENT_HELLO…"
+        enqueueCommandWrite(kind: .clientHello, bytes: Whoop5CommandCodec.clientHelloFrame)
+    }
+
+    private func handleWhoopCommandResponse(_ frame: Whoop5Frame) {
+        guard let response = Whoop5CommandCodec.response(from: frame) else { return }
+
+        if response.command == 145, response.originSequence == 1 {
+            if response.result == 1 {
+                guard !clientHelloAccepted else { return }
+                clientHelloTimeoutTask?.cancel()
+                clientHelloTimeoutTask = nil
+                clientHelloAccepted = true
+                whoopHistorySyncReady = true
+                whoopHistorySyncStatus = "CLIENT_HELLO accettato · avvio sincronizzazione storico."
+                requestHistoricalSync()
+            } else if response.result != 2 {
+                whoopHistorySyncStatus = "CLIENT_HELLO rifiutato dal dispositivo (result \(response.result))."
+            }
+            return
+        }
+
+        if response.command == Whoop5CommandCodec.sendHistoricalDataCommand,
+           let expectedSequence = historyRequestSequence,
+           response.originSequence == expectedSequence {
+            if response.result == 1 {
+                whoopHistorySyncStatus = "Richiesta storico accettata · ricezione dei chunk in corso."
+            } else if response.result != 2 {
+                isWhoopHistorySyncActive = false
+                historyWatchdogTask?.cancel()
+                historyWatchdogTask = nil
+                whoopHistorySyncStatus = "Richiesta storico rifiutata (result \(response.result))."
+            }
+        } else if response.command == Whoop5CommandCodec.historicalDataResultCommand,
+                  response.result == 0 {
+            whoopHistorySyncStatus = "Il firmware ha rifiutato un ACK storico; il chunk locale resta salvato."
+        }
+    }
+
+    private func armClientHelloTimeout() {
+        clientHelloTimeoutTask?.cancel()
+        clientHelloTimeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: 20_000_000_000)
+            } catch {
+                return
+            }
+            guard let self, !self.clientHelloAccepted else { return }
+            self.clientHelloTimeoutTask = nil
+            self.whoopHistorySyncStatus = "CLIENT_HELLO scritto ma risposta firmware non ricevuta entro 20 secondi."
+        }
+    }
+
+    private func armHistoryWatchdog() {
+        historyWatchdogTask?.cancel()
+        historyWatchdogTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: 90_000_000_000)
+            } catch {
+                return
+            }
+            guard let self, self.isWhoopHistorySyncActive else { return }
+            self.isWhoopHistorySyncActive = false
+            self.historyWatchdogTask = nil
+            self.whoopHistorySyncStatus = "Nessun avanzamento dello storico da 90 secondi. I chunk non confermati restano sul cinturino."
+        }
+    }
+
+    private func resetWhoopProtocolSession() {
+        clientHelloTimeoutTask?.cancel()
+        clientHelloTimeoutTask = nil
+        historyWatchdogTask?.cancel()
+        historyWatchdogTask = nil
+        commandCharacteristic = nil
+        supportedWhoopNotificationChannels.removeAll()
+        queuedCommandWrites.removeAll()
+        inFlightCommandWrite = nil
+        clientHelloQueued = false
+        clientHelloAccepted = false
+        historyRequestSequence = nil
+        nextWhoopCommandSequence = 2
+        whoopHistorySyncReady = false
+        isWhoopHistorySyncActive = false
+        acknowledgedHistoricalChunks = 0
+        whoopHistorySyncStatus = "In attesa della connessione WHOOP."
+    }
+
     func disconnect() {
         userRequestedDisconnect = true
         reconnectTask?.cancel()
@@ -269,6 +473,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
 
     private func clearLiveState() {
         connectedDeviceName = nil
+        connectedDeviceIdentifier = nil
         heartRateBPM = nil
         latestRRIntervals = []
         latestHeartRateEvent = nil
@@ -282,6 +487,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         connectedPeripheralUsesWhoop5RR = false
         notificationPipeline.reset()
         latestWhoopFrameSummary = nil
+        resetWhoopProtocolSession()
     }
 
     private func isCurrentPeripheral(_ peripheral: CBPeripheral) -> Bool {
@@ -385,8 +591,10 @@ extension WhoopBLEScanner: @preconcurrency CBCentralManagerDelegate {
         timedOutConnectionID = nil
         reconnectAttempt = 0
         connectedPeripheral = peripheral
+        resetWhoopProtocolSession()
         peripheral.delegate = self
         connectedDeviceName = peripheral.name ?? "WHOOP"
+        connectedDeviceIdentifier = peripheral.identifier.uuidString
         status = "Collegato. Ricerca servizi WHOOP, frequenza cardiaca e batteria…"
         serviceDiscoveryTimeoutTask?.cancel()
         serviceDiscoveryTimeoutTask = Task { [weak self] in
@@ -509,6 +717,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
 
         if service.uuid == Self.serviceUUID {
             whoopCharacteristics = characteristics.map { $0.uuid.uuidString.lowercased() }.sorted()
+            commandCharacteristic = characteristics.first(where: { $0.uuid == Self.commandCharacteristicUUID })
             var supportedChannels: [String] = []
             for characteristic in characteristics {
                 let uuid = characteristic.uuid.uuidString.lowercased()
@@ -518,9 +727,11 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                     peripheral.setNotifyValue(true, for: characteristic)
                 }
             }
+            supportedWhoopNotificationChannels = Set(supportedChannels)
             status = supportedChannels.isEmpty
                 ? "Servizio WHOOP trovato, ma nessun canale di notifica documentato è abilitato."
-                : "Servizio WHOOP trovato. Richiesta sottoscrizione passiva a \(supportedChannels.count) canali."
+                : "Servizio WHOOP trovato. Sottoscrizione a \(supportedChannels.count) canali e preparazione sessione protocollo."
+            maybeStartWhoopClientHello()
         }
 
         for characteristic in characteristics {
@@ -557,10 +768,50 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                 activeNotificationChannels.append(uuid)
                 activeNotificationChannels.sort()
             }
-            status = "Canali WHOOP passivi attivi: \(activeNotificationChannels.count) sottoscrizioni."
+            status = "Canali WHOOP attivi: \(activeNotificationChannels.count) sottoscrizioni."
         } else {
             activeNotificationChannels.removeAll { $0 == uuid }
         }
+        maybeStartWhoopClientHello()
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard connectedPeripheral?.identifier == peripheral.identifier,
+              characteristic.uuid == Self.commandCharacteristicUUID,
+              let completed = inFlightCommandWrite else { return }
+
+        inFlightCommandWrite = nil
+        if let error {
+            let operation: String
+            switch completed.kind {
+            case .clientHello: operation = "CLIENT_HELLO"
+            case .historyRequest: operation = "SEND_HISTORICAL_DATA"
+            case .historyAcknowledgement: operation = "ACK storico"
+            }
+            whoopHistorySyncStatus = "Scrittura \(operation) non riuscita: \(error.localizedDescription)"
+            if completed.kind == .clientHello {
+                clientHelloQueued = false
+            }
+            if completed.kind == .historyRequest {
+                isWhoopHistorySyncActive = false
+                historyWatchdogTask?.cancel()
+                historyWatchdogTask = nil
+            }
+            queuedCommandWrites.removeAll()
+            return
+        }
+
+        switch completed.kind {
+        case .clientHello:
+            whoopHistorySyncStatus = "CLIENT_HELLO confermato a livello GATT · in attesa della risposta firmware."
+            armClientHelloTimeout()
+        case .historyRequest:
+            whoopHistorySyncStatus = "SEND_HISTORICAL_DATA inviato · in attesa dei pacchetti storici."
+        case .historyAcknowledgement:
+            acknowledgedHistoricalChunks += 1
+            whoopHistorySyncStatus = "ACK storico \(acknowledgedHistoricalChunks) confermato a livello GATT."
+        }
+        pumpCommandWriteQueue()
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -656,10 +907,12 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
 
         let results = notificationPipeline.append(Array(value), characteristicUUID: characteristicUUID)
         var receivedLiveHeartRate = false
+        var receivedHistoricalRecord = false
         for result in results {
             switch result {
             case .success(let frame):
                 whoopFramesDecoded += 1
+                handleWhoopCommandResponse(frame)
                 if frame.packetType == 40 {
                     do {
                         let measurement = try Whoop5RealtimeHeartRateParser.parse(frame)
@@ -682,10 +935,88 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         )
                         receivedLiveHeartRate = true
                         latestWhoopFrameSummary = "WHOOP type 40 · HR \(measurement.heartRateBPM) bpm · \(measurement.rrIntervalsMilliseconds.count) RR · timestamp \(measurement.rawTimestampSeconds)"
-                        status = "WHOOP 5: HR/RR proprietari decodificati dal packet 40. Nessun comando inviato."
+                        status = "WHOOP 5: HR/RR proprietari decodificati dal packet 40."
                     } catch {
                         whoopFrameErrors += 1
                         latestWhoopFrameSummary = "Frame type 40 valido come envelope, ma record HR/RR non decodificabile: \(error)"
+                    }
+                } else if frame.packetType == 47 {
+                    receivedHistoricalRecord = true
+                    if isWhoopHistorySyncActive { armHistoryWatchdog() }
+                    do {
+                        // Keep the 50.41.1.0 historical record layout opaque until target fixtures validate its fields.
+                        let record = try Whoop5HistoricalRecordParser.parse(frame, policy: .opaqueOnly)
+                        let recordID = record.header.map { "#\($0.recordIndex)" } ?? "indice non disponibile"
+                        historicalRecordEvents.send(
+                            WhoopHistoricalRecordNotificationEvent(
+                                deviceIdentifier: peripheral.identifier.uuidString,
+                                serviceUUID: Whoop5GATTProfile.serviceUUID,
+                                characteristicUUID: characteristicUUID,
+                                receivedAt: .now,
+                                record: record
+                            )
+                        )
+                        switch record.payload {
+                        case .r18(let summary):
+                            latestWhoopFrameSummary = "Storico R18 · \(recordID) · HR \(summary.heartRateBPM) bpm · \(summary.rrRawWords.count) RR raw"
+                        case .r20(let blocks):
+                            let sampleCount = blocks.reduce(0) { $0 + $1.samplesA.count + $1.samplesB.count }
+                            latestWhoopFrameSummary = "Storico R20 · \(recordID) · 5 blocchi · \(sampleCount) codici ottici raw"
+                        case .r21(let inertial):
+                            latestWhoopFrameSummary = "Storico R21 · \(recordID) · accel \(inertial.accelerometerSamples.count) · gyro \(inertial.gyroscopeSamples.count)"
+                        case .r26(let optical):
+                            latestWhoopFrameSummary = "Storico R26 · \(recordID) · \(optical.reconstructedRawSamples.count) codici ottici raw"
+                        case .ecg, .r22:
+                            // These reference-only layouts are never decoded on the live path.
+                            latestWhoopFrameSummary = "Storico type 47 · layout raw \(record.layout) · schema in attesa di fixture firmware · frame conservato"
+                        case .opaque:
+                            latestWhoopFrameSummary = "Storico type 47 · layout raw \(record.layout) · schema in attesa di fixture firmware · frame conservato"
+                        }
+                        status = "Frame storico WHOOP verificato CRC e conservato raw. Decodifica del layout disattivata finché il firmware non è validato."
+                    } catch {
+                        whoopFrameErrors += 1
+                        latestWhoopFrameSummary = "Record storico type 47 non decodificabile: \(error)"
+                        status = "Record storico conservato come notifica raw; schema non valido."
+                    }
+                } else if frame.packetType == 49 {
+                    do {
+                        // WHOOP 5 history boundaries are type-49 START/END/COMPLETE.
+                        // The END token is extracted from the exact raw frame and bounded before CRC32.
+                        let metadata = try Whoop5HistoricalMetadataParser.parse(frame, policy: .referenceBaseline)
+                        historicalMetadataEvents.send(
+                            WhoopHistoricalMetadataNotificationEvent(
+                                deviceIdentifier: peripheral.identifier.uuidString,
+                                serviceUUID: Whoop5GATTProfile.serviceUUID,
+                                characteristicUUID: characteristicUUID,
+                                receivedAt: .now,
+                                metadata: metadata
+                            )
+                        )
+                        switch metadata.kind {
+                        case .historyStart:
+                            isWhoopHistorySyncActive = true
+                            armHistoryWatchdog()
+                            whoopHistorySyncStatus = "HISTORY_START ricevuto · accumulo chunk attivo."
+                            latestWhoopFrameSummary = "Storico WHOOP · HISTORY_START · seq \(metadata.sequence)"
+                        case .historyEnd:
+                            armHistoryWatchdog()
+                            whoopHistorySyncStatus = metadata.endAcknowledgementToken == nil
+                                ? "HISTORY_END senza token completo: ACK disabilitato."
+                                : "HISTORY_END ricevuto · commit SQLite in corso prima dell'ACK."
+                            latestWhoopFrameSummary = "Storico WHOOP · HISTORY_END · token \(metadata.endAcknowledgementToken?.count ?? 0)/8 B"
+                        case .historyComplete:
+                            isWhoopHistorySyncActive = false
+                            historyWatchdogTask?.cancel()
+                            historyWatchdogTask = nil
+                            whoopHistorySyncStatus = "HISTORY_COMPLETE · trasferimento storico concluso."
+                            latestWhoopFrameSummary = "Storico WHOOP · HISTORY_COMPLETE · seq \(metadata.sequence)"
+                        case .unknown(let raw):
+                            latestWhoopFrameSummary = "Metadata WHOOP sconosciuto · cmd \(raw) · payload raw \(metadata.rawPayload.count) B"
+                        }
+                        status = "Metadata type 49 verificato CRC · gestione chunk e ACK differito attivi."
+                    } catch {
+                        whoopFrameErrors += 1
+                        latestWhoopFrameSummary = "Metadata type 49 non decodificabile: \(error)"
                     }
                 } else {
                     latestWhoopFrameSummary = "Canale \(characteristicUUID.suffix(4)) · type \(frame.packetType) · seq \(frame.sequence) · cmd 0x\(String(frame.command, radix: 16, uppercase: true)) · \(frame.payload.count) B"
@@ -696,8 +1027,8 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
             }
         }
 
-        if !results.isEmpty && !receivedLiveHeartRate {
-            status = "Notifiche WHOOP ricevute: \(whoopNotificationsReceived) · frame validi: \(whoopFramesDecoded) · errori: \(whoopFrameErrors). Nessun comando inviato."
+        if !results.isEmpty && !receivedLiveHeartRate && !receivedHistoricalRecord {
+            status = "Notifiche WHOOP ricevute: \(whoopNotificationsReceived) · frame validi: \(whoopFramesDecoded) · errori: \(whoopFrameErrors)."
         }
     }
 }

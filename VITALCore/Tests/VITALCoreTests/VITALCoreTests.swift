@@ -477,6 +477,253 @@ final class HRVWindowAnalyzerTests: XCTestCase {
     }
 }
 
+final class RRIntervalSequenceTrackerTests: XCTestCase {
+    func testIndicesContinueAcrossPacketsWithTheSameTimestamp() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let first = tracker.makeSamples(
+            intervalsMilliseconds: [800, 810],
+            timestamp: timestamp,
+            deviceID: "strap-A",
+            sourceFrameID: UUID()
+        )
+        let second = tracker.makeSamples(
+            intervalsMilliseconds: [820, 830],
+            timestamp: timestamp,
+            deviceID: "strap-A",
+            sourceFrameID: UUID()
+        )
+
+        XCTAssertEqual(first.map { $0.sequenceIndex ?? -1 }, [0, 1])
+        XCTAssertEqual(second.map { $0.sequenceIndex ?? -1 }, [2, 3])
+        XCTAssertTrue((first + second).allSatisfy { $0.timestamp == timestamp })
+    }
+
+    func testSequenceIndicesAreIndependentPerDevice() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let strapAFirst = tracker.makeSamples(
+            intervalsMilliseconds: [800, 810], timestamp: timestamp, deviceID: "strap-A"
+        )
+        let strapBFirst = tracker.makeSamples(
+            intervalsMilliseconds: [900, 910], timestamp: timestamp, deviceID: "strap-B"
+        )
+        let strapASecond = tracker.makeSamples(
+            intervalsMilliseconds: [820], timestamp: timestamp, deviceID: "strap-A"
+        )
+
+        XCTAssertEqual(strapAFirst.map { $0.sequenceIndex ?? -1 }, [0, 1])
+        XCTAssertEqual(strapBFirst.map { $0.sequenceIndex ?? -1 }, [0, 1])
+        XCTAssertEqual(strapASecond.first?.sequenceIndex, 2)
+    }
+
+    func testRestoreResumesAfterHighestPersistedIndexAndKeepsHighWaterMark() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let stored = [
+            PhysiologicalSample(
+                timestamp: timestamp, kind: .rrIntervalMilliseconds, value: 800, unit: "ms",
+                origin: .whoop, quality: .accepted, deviceID: "strap-A", sequenceIndex: 2
+            ),
+            PhysiologicalSample(
+                timestamp: timestamp, kind: .rrIntervalMilliseconds, value: 900, unit: "ms",
+                origin: .whoop, quality: .accepted, deviceID: "strap-B", sequenceIndex: 10
+            )
+        ]
+
+        tracker.restore(from: stored)
+        tracker.restore(from: Array(stored.prefix(1)))
+
+        let strapA = tracker.makeSamples(intervalsMilliseconds: [810], timestamp: timestamp, deviceID: "strap-A")
+        let strapB = tracker.makeSamples(intervalsMilliseconds: [910], timestamp: timestamp, deviceID: "strap-B")
+
+        XCTAssertEqual(strapA.first?.sequenceIndex, 3)
+        XCTAssertEqual(strapB.first?.sequenceIndex, 11)
+    }
+
+    func testAnalyzerRetainsPacketArrivalOrderForSameSecondRRValues() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let values = (0..<30).map { $0.isMultiple(of: 2) ? 800.0 : 810.0 }
+
+        let firstPacket = tracker.makeSamples(
+            intervalsMilliseconds: Array(values[..<15]),
+            timestamp: timestamp,
+            deviceID: "strap-A"
+        )
+        let secondPacket = tracker.makeSamples(
+            intervalsMilliseconds: Array(values[15...]),
+            timestamp: timestamp,
+            deviceID: "strap-A"
+        )
+
+        // Deliberately reverse input arrival in memory: the persisted sequence index
+        // must reconstruct the original order when timestamps tie at whole seconds.
+        let result = HRVWindowAnalyzer.analyze(
+            samples: Array(secondPacket.reversed()) + Array(firstPacket.reversed())
+        )
+
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(result?.intervalCount, 30)
+        XCTAssertEqual(result?.successivePairCount, 29)
+    }
+
+    func testRejectedIntervalsStillConsumeTheirSequencePosition() {
+        var tracker = RRIntervalSequenceTracker()
+        let samples = tracker.makeSamples(
+            intervalsMilliseconds: [800, 3_000, 810],
+            timestamp: Date(timeIntervalSince1970: 1_700_000_000),
+            deviceID: "strap-A"
+        )
+
+        XCTAssertEqual(samples.map { $0.sequenceIndex ?? -1 }, [0, 1, 2])
+        XCTAssertEqual(samples.map(\.quality), [.accepted, .rejected, .accepted])
+    }
+}
+
+final class HRVTimeDomainAnalyzerTests: XCTestCase {
+    private func makeSamples(
+        count: Int,
+        intervalAt: (Int) -> Double,
+        timestampStep: TimeInterval = 1,
+        deviceIDAt: (Int) -> String? = { _ in "whoop-5" },
+        rejectedIndices: Set<Int> = []
+    ) -> [PhysiologicalSample] {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        return (0..<count).map { index in
+            PhysiologicalSample(
+                timestamp: start.addingTimeInterval(Double(index) * timestampStep),
+                kind: .rrIntervalMilliseconds,
+                value: intervalAt(index),
+                unit: "ms",
+                origin: .whoop,
+                quality: rejectedIndices.contains(index) ? .rejected : .accepted,
+                deviceID: deviceIDAt(index),
+                sequenceIndex: index
+            )
+        }
+    }
+
+    func testCalculatesFiveMinuteTimeDomainMetrics() {
+        let samples = makeSamples(count: 300) { index in
+            index.isMultiple(of: 2) ? 800 : 810
+        }
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.meanRRMilliseconds ?? 0, 805, accuracy: 0.001)
+        XCTAssertEqual(result?.medianRRMilliseconds ?? 0, 805, accuracy: 0.001)
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR20Percent ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR50Percent ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(result?.intervalCount, 300)
+        XCTAssertEqual(result?.successivePairCount, 299)
+        XCTAssertEqual(result?.rejectedIntervalCount, 0)
+        XCTAssertEqual(result?.acceptedFraction ?? 0, 1, accuracy: 0.001)
+        XCTAssertEqual(result?.windowDurationSeconds ?? 0, 299, accuracy: 0.001)
+        XCTAssertGreaterThan(result?.sdrrMilliseconds ?? 0, 5)
+        XCTAssertGreaterThan(result?.coefficientOfVariationPercent ?? 0, 0)
+    }
+
+    func testPoincareAxesMatchRotatedSuccessiveRRPairCoordinates() {
+        let pattern = [800.0, 810, 790, 820, 780, 830]
+        let samples = makeSamples(count: 300) { index in
+            pattern[index % pattern.count]
+        }
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+        let intervals = samples.map(\.value)
+        let differenceCoordinates = zip(intervals, intervals.dropFirst()).map { previous, current in
+            (previous - current) / sqrt(2.0)
+        }
+        let identityCoordinates = zip(intervals, intervals.dropFirst()).map { previous, current in
+            (previous + current) / sqrt(2.0)
+        }
+
+        func referenceSampleSD(_ values: [Double]) -> Double {
+            let mean = values.reduce(0, +) / Double(values.count)
+            let variance = values.reduce(0.0) { partial, value in
+                let delta = value - mean
+                return partial + delta * delta
+            } / Double(values.count - 1)
+            return sqrt(variance)
+        }
+
+        let expectedSD1 = referenceSampleSD(differenceCoordinates)
+        let expectedSD2 = referenceSampleSD(identityCoordinates)
+
+        XCTAssertEqual(result?.sd1Milliseconds ?? 0, expectedSD1, accuracy: 0.0001)
+        XCTAssertEqual(result?.sd2Milliseconds ?? 0, expectedSD2, accuracy: 0.0001)
+        XCTAssertEqual(result?.sd1Sd2Ratio ?? 0, expectedSD1 / expectedSD2, accuracy: 0.0001)
+        XCTAssertEqual(result?.successivePairCount, 299)
+    }
+
+    func testCalculatesPRR20AndPRR50FromSuccessiveDifferences() {
+        let samples = makeSamples(count: 300) { index in
+            index.isMultiple(of: 2) ? 800 : 870
+        }
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 70, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR20Percent ?? 0, 100, accuracy: 0.001)
+        XCTAssertEqual(result?.pRR50Percent ?? 0, 100, accuracy: 0.001)
+    }
+
+    func testRejectedIntervalsBreakAdjacencyWithoutBridging() {
+        let samples = makeSamples(
+            count: 300,
+            intervalAt: { $0.isMultiple(of: 2) ? 800 : 810 },
+            rejectedIndices: [150]
+        )
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.intervalCount, 299)
+        XCTAssertEqual(result?.rejectedIntervalCount, 1)
+        XCTAssertEqual(result?.successivePairCount, 297)
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+        XCTAssertGreaterThan(result?.sd1Milliseconds ?? 0, 0)
+        XCTAssertEqual(result?.sd2Milliseconds ?? -1, 0, accuracy: 0.001)
+        XCTAssertNil(result?.sd1Sd2Ratio)
+    }
+
+    func testRequiresAtLeastFourMinutesOfObservedCoverage() {
+        let samples = makeSamples(count: 180) { _ in 800 }
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples))
+    }
+
+    func testRejectsWindowWithTooManyRejectedIntervals() {
+        let rejected = Set(0..<70)
+        let samples = makeSamples(
+            count: 300,
+            intervalAt: { _ in 800 },
+            rejectedIndices: rejected
+        )
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples))
+    }
+
+    func testDoesNotMixSamplesFromDifferentDevices() {
+        let samples = makeSamples(
+            count: 300,
+            intervalAt: { $0.isMultiple(of: 2) ? 800 : 810 },
+            deviceIDAt: { $0 < 150 ? "strap-A" : "strap-B" }
+        )
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples))
+    }
+
+    func testRejectsInvalidAnalyzerConfiguration() {
+        let samples = makeSamples(count: 300) { _ in 800 }
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples, windowSeconds: .infinity))
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples, minimumAcceptedFraction: 1.1))
+        XCTAssertNil(HRVTimeDomainAnalyzer.analyze(samples: samples, minimumDurationSeconds: 301))
+    }
+}
+
 final class VITALDataArchiveTests: XCTestCase {
     func testJSONArchiveRoundTripsSnapshotsSamplesAndRawPayloads() throws {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -808,6 +1055,96 @@ final class SQLiteRepositoryTests: XCTestCase {
         XCTAssertEqual(frames, 1)
     }
 
+    func testHistoricalChunkAndOpaqueCursorCommitAtomicallyAndSurviveReopen() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let deviceID = "whoop-5-test"
+        let frameID = UUID()
+        let sample = PhysiologicalSample(
+            timestamp: timestamp,
+            kind: .heartRateBPM,
+            value: 72,
+            unit: "bpm",
+            origin: .whoop,
+            quality: .accepted,
+            deviceID: deviceID,
+            sourceFrameID: frameID
+        )
+        let matchingFrame = RawBLEFrame(
+            id: frameID,
+            receivedAt: timestamp,
+            deviceID: deviceID,
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            payload: Data([0xAA, 0x01]),
+            origin: .whoop
+        )
+        let otherDeviceFrame = RawBLEFrame(
+            receivedAt: timestamp,
+            deviceID: "another-device",
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            payload: Data([0x01]),
+            origin: .whoop
+        )
+        let simulatedSample = PhysiologicalSample(
+            timestamp: timestamp,
+            kind: .heartRateBPM,
+            value: 180,
+            unit: "bpm",
+            origin: .simulated,
+            quality: .simulated,
+            deviceID: deviceID
+        )
+        let cursor = Data([0x00, 0xFF, 0x10, 0x80, 0x00, 0x7F, 0x01, 0xFE])
+
+        do {
+            let repository = try DailySnapshotRepository(directoryURL: directory)
+            try await repository.commitSyncBatch(
+                deviceID: deviceID,
+                samples: [sample, simulatedSample],
+                rawFrames: [matchingFrame, otherDeviceFrame],
+                cursor: cursor,
+                committedAt: timestamp
+            )
+            let sampleCount = try await repository.sampleCount(origin: .whoop)
+            let frameCount = try await repository.rawFrameCount()
+            XCTAssertEqual(sampleCount, 1)
+            XCTAssertEqual(frameCount, 1)
+        }
+
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let optionalState = try await reopened.syncState(for: deviceID)
+        let state = try XCTUnwrap(optionalState)
+        XCTAssertEqual(state.deviceID, deviceID)
+        XCTAssertEqual(state.lastSeenAt, timestamp)
+        XCTAssertEqual(state.lastSyncAt, timestamp)
+        XCTAssertEqual(state.cursor, cursor)
+        XCTAssertEqual(state.updatedAt, timestamp)
+        let reopenedSampleCount = try await reopened.sampleCount(origin: .whoop)
+        let reopenedFrameCount = try await reopened.rawFrameCount()
+        XCTAssertEqual(reopenedSampleCount, 1)
+        XCTAssertEqual(reopenedFrameCount, 1)
+    }
+
+    func testSyncBatchRejectsEmptyDeviceID() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        do {
+            try await repository.commitSyncBatch(
+                deviceID: "  ",
+                samples: [],
+                rawFrames: [],
+                cursor: Data([0x01])
+            )
+            XCTFail("Expected an empty device ID to be rejected")
+        } catch let error as VITALStorageError {
+            XCTAssertEqual(error, .invalidValue("ID dispositivo vuoto"))
+        }
+    }
+
     func testArchiveImportDeduplicatesAndPreservesExistingDailySnapshots() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -912,5 +1249,297 @@ final class SQLiteRepositoryTests: XCTestCase {
         XCTAssertEqual(first.samples.count, 5)
         XCTAssertTrue(first.samples.allSatisfy { $0.origin == .simulated && $0.quality == .simulated })
         XCTAssertEqual(first.samples.filter { $0.kind == .rrIntervalMilliseconds }.count, 4)
+    }
+}
+
+
+final class Whoop5HistoricalRecordParserTests: XCTestCase {
+    private func put16(_ v: UInt16, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8(v >> 8)
+    }
+    private func put32(_ v: UInt32, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8((v >> 8) & 0xFF)
+        b[i + 2] = UInt8((v >> 16) & 0xFF); b[i + 3] = UInt8(v >> 24)
+    }
+    private func makeFrame(
+        layout: UInt8, length: Int, configure: (inout [UInt8]) -> Void = { _ in }
+    ) throws -> Whoop5Frame {
+        var b = [UInt8](repeating: 0, count: length)
+        b[8] = 47; b[9] = layout; b[10] = 0x80
+        put32(1_234, &b, 11); put32(1_700_000_000, &b, 15)
+        configure(&b)
+        let inner = Array(b[8..<(length - 4)])
+        b[0] = 0xAA; b[1] = 0x01; put16(UInt16(inner.count + 4), &b, 2)
+        put16(Whoop5FrameDecoder.crc16Modbus(Array(b[0..<6])), &b, 6)
+        put32(Whoop5FrameDecoder.crc32(inner), &b, length - 4)
+        return try Whoop5FrameDecoder.decode(b)
+    }
+
+    func testR18DecodesOnlyDeclaredRawRRWords() throws {
+        let frame = try makeFrame(layout: 18, length: 124) { b in
+            b[22] = 72; b[23] = 2
+            self.put16(1_024, &b, 24); self.put16(0, &b, 26); b[36] = 0x55
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(frame)
+        XCTAssertEqual(r.header?.recordIndex, 1_234)
+        XCTAssertEqual(r.header?.timestampSeconds, 1_700_000_000)
+        guard case .r18(let s) = r.payload else { return XCTFail("Expected R18") }
+        XCTAssertEqual(s.heartRateBPM, 72)
+        XCTAssertEqual(s.rrRawWords, [1_024, 0])
+        XCTAssertEqual(s.rrIntervalsMilliseconds, [1_000])
+        XCTAssertEqual(s.qualityFlagsRaw, 0x55)
+    }
+
+    func testR18RejectsRRCountAboveFour() throws {
+        let f = try makeFrame(layout: 18, length: 124) { b in b[23] = 5 }
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(f)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .invalidCount(layout: 18, field: "rrCount", actual: 5, maximum: 4))
+        }
+    }
+
+    func testR20UsesSlotCountAndKeepsSignedOpticalCodesRaw() throws {
+        let f = try makeFrame(layout: 20, length: 2_140) { b in
+            b[26] = 2
+            self.put32(UInt32(bitPattern: -100), &b, 47)
+            self.put32(200, &b, 51)
+            self.put32(300, &b, 247)
+            self.put32(UInt32(bitPattern: -400), &b, 251)
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(f)
+        guard case .r20(let blocks) = r.payload else { return XCTFail("Expected R20") }
+        XCTAssertEqual(blocks.count, 5)
+        XCTAssertEqual(blocks[0].samplesA, [-100, 200])
+        XCTAssertEqual(blocks[0].samplesB, [300, -400])
+        XCTAssertTrue(blocks[1].samplesA.isEmpty)
+    }
+
+    func testR20RejectsCountAboveFifty() throws {
+        let f = try makeFrame(layout: 20, length: 2_140) { b in b[26] = 51 }
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(f)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .invalidCount(layout: 20, field: "opticalSlotCount", actual: 51, maximum: 50))
+        }
+    }
+
+    func testR21KeepsAccelerometerAndGyroscopeCountsIndependent() throws {
+        let f = try makeFrame(layout: 21, length: 1_244) { b in
+            self.put16(2, &b, 24); self.put16(1, &b, 630)
+            self.put16(UInt16(bitPattern: -10), &b, 28)
+            self.put16(20, &b, 228); self.put16(30, &b, 428)
+            self.put16(40, &b, 30); self.put16(50, &b, 230); self.put16(60, &b, 430)
+            self.put16(70, &b, 640); self.put16(80, &b, 840); self.put16(90, &b, 1_040)
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(f)
+        guard case .r21(let imu) = r.payload else { return XCTFail("Expected R21") }
+        XCTAssertEqual(imu.accelerometerSamples, [
+            Whoop5IMUVector(x: -10, y: 20, z: 30),
+            Whoop5IMUVector(x: 40, y: 50, z: 60)
+        ])
+        XCTAssertEqual(imu.gyroscopeSamples, [Whoop5IMUVector(x: 70, y: 80, z: 90)])
+    }
+
+    func testR21RejectsAxisCountAboveOneHundred() throws {
+        let f = try makeFrame(layout: 21, length: 1_244) { b in self.put16(101, &b, 24) }
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(f)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .invalidCount(layout: 21, field: "accelerometerCount", actual: 101, maximum: 100))
+        }
+    }
+
+    func testR26ReconstructsRawBaseAndSignedDeltas() throws {
+        let f = try makeFrame(layout: 26, length: 88) { b in
+            self.put32(100_000, &b, 23)
+            self.put16(UInt16(bitPattern: 10), &b, 27)
+            self.put16(UInt16(bitPattern: -5), &b, 29)
+        }
+        let r = try Whoop5HistoricalRecordParser.parse(f)
+        guard case .r26(let optical) = r.payload else { return XCTFail("Expected R26") }
+        XCTAssertEqual(optical.reconstructedRawSamples.count, 25)
+        XCTAssertEqual(optical.reconstructedRawSamples[0], 100_000)
+        XCTAssertEqual(optical.reconstructedRawSamples[1], 100_010)
+        XCTAssertEqual(optical.reconstructedRawSamples[2], 100_005)
+    }
+
+    func testUnknownAndLengthMismatchedLayoutsStayOpaque() throws {
+        let unknown = try makeFrame(layout: 19, length: 80)
+        let u = try Whoop5HistoricalRecordParser.parse(unknown)
+        XCTAssertNil(u.header); XCTAssertEqual(u.payload, .opaque)
+        let mismatch = try makeFrame(layout: 18, length: 125)
+        let m = try Whoop5HistoricalRecordParser.parse(mismatch)
+        XCTAssertNil(m.header); XCTAssertEqual(m.payload, .opaque)
+        XCTAssertEqual(m.rawFrame.count, 125)
+    }
+
+    func testRejectsWrongPacketTypeAndRevalidatesEnvelope() throws {
+        let live = try Whoop5FrameDecoder.decode([
+            0xAA, 0x01, 0x08, 0x00, 0x00, 0x01, 0xE6, 0x71,
+            0x23, 0x01, 0x91, 0x01, 0x36, 0x3E, 0x5C, 0x8D
+        ])
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(live)) { e in
+            XCTAssertEqual(e as? Whoop5HistoricalRecordError, .unsupportedPacketType(35))
+        }
+        var invalid = try makeFrame(layout: 18, length: 124).rawBytes
+        invalid[invalid.count - 1] ^= 1
+        let forged = Whoop5Frame(packetType: 47, sequence: 0, command: 18, payload: [], rawBytes: invalid)
+        XCTAssertThrowsError(try Whoop5HistoricalRecordParser.parse(forged))
+    }
+}
+
+
+final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
+    private func put16(_ v: UInt16, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8(v >> 8)
+    }
+    private func put32(_ v: UInt32, _ b: inout [UInt8], _ i: Int) {
+        b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8((v >> 8) & 0xFF)
+        b[i + 2] = UInt8((v >> 16) & 0xFF); b[i + 3] = UInt8(v >> 24)
+    }
+    private func makeStoredRecord(deviceID: String = "whoop-archive-test") throws -> StoredWhoopHistoricalRecord {
+        var b = [UInt8](repeating: 0, count: 124)
+        b[8] = 47; b[9] = 18; b[10] = 0x80
+        put32(1_234, &b, 11); put32(1_700_000_000, &b, 15)
+        b[22] = 71; b[23] = 1; put16(1_024, &b, 24)
+        let inner = Array(b[8..<120])
+        b[0] = 0xAA; b[1] = 0x01; put16(UInt16(inner.count + 4), &b, 2)
+        put16(Whoop5FrameDecoder.crc16Modbus(Array(b[0..<6])), &b, 6)
+        put32(Whoop5FrameDecoder.crc32(inner), &b, 120)
+        let parsed = try Whoop5HistoricalRecordParser.parse(Whoop5FrameDecoder.decode(b))
+        return StoredWhoopHistoricalRecord(
+            deviceID: deviceID, receivedAt: Date(timeIntervalSince1970: 1_700_000_100),
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            record: parsed
+        )
+    }
+    private func temporaryDirectory() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    }
+
+    func testHistoricalRecordsDeduplicateAndSurviveDatabaseReopen() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = try makeStoredRecord()
+        do {
+            let repository = try DailySnapshotRepository(directoryURL: directory)
+            try await repository.save(historicalRecords: [record, record])
+            let count = try await repository.historicalRecordCount()
+            XCTAssertEqual(count, 1)
+        }
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let records = try await reopened.historicalRecords(deviceID: record.deviceID, limit: 10)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.layout, 18)
+        XCTAssertEqual(records.first?.recordIndex, 1_234)
+        XCTAssertEqual(records.first?.timestampSeconds, 1_700_000_000)
+        XCTAssertEqual(records.first?.rawFrame, record.rawFrame)
+        XCTAssertEqual(records.first?.payload, record.payload)
+    }
+
+    func testHistoricalSyncBatchCommitsRecordsAndCursorTogether() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = try makeStoredRecord()
+        let cursor = Data([0x00, 0xFF, 0x10, 0x80, 0x01, 0xFE, 0x7F, 0xAA])
+        do {
+            let repository = try DailySnapshotRepository(directoryURL: directory)
+            try await repository.commitHistoricalSyncBatch(
+                deviceID: record.deviceID, historicalRecords: [record],
+                cursor: cursor, committedAt: record.receivedAt
+            )
+        }
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let state = try await reopened.syncState(for: record.deviceID)
+        let count = try await reopened.historicalRecordCount(deviceID: record.deviceID)
+        XCTAssertEqual(state?.cursor, cursor)
+        XCTAssertEqual(count, 1)
+    }
+
+    func testCompletedHistoricalChunkBatchPersistsEndMetadataAndRecordsTogether() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let record = try makeStoredRecord(deviceID: "device-A")
+        let endFramePayload = Data([0xAA, 0x01, 0x10, 0x00, 0x31, 0x07, 0x02, 0x03])
+        let endFrame = RawBLEFrame(
+            receivedAt: Date(timeIntervalSince1970: 1_700_000_101),
+            deviceID: record.deviceID,
+            serviceUUID: record.serviceUUID,
+            characteristicUUID: record.characteristicUUID,
+            payload: endFramePayload,
+            origin: .whoop
+        )
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+
+        try await repository.recordBatch(
+            snapshot: nil, samples: [], rawFrames: [endFrame], historicalRecords: [record]
+        )
+
+        let storedRecords = try await repository.historicalRecords(deviceID: record.deviceID, limit: 10)
+        let storedFrames = try await repository.rawFrames(origin: .whoop)
+        XCTAssertEqual(storedRecords.count, 1)
+        XCTAssertTrue(storedFrames.contains { $0.payload == endFramePayload && $0.deviceID == record.deviceID })
+    }
+
+    func testArchiveRoundTripsAndDeduplicatesHistoricalRecords() async throws {
+        let record = try makeStoredRecord()
+        let archive = VITALDataArchive(
+            appVersion: "0.16.5 (build 28)", snapshots: [], samples: [],
+            rawFrames: [], historicalRecords: [record],
+            userSettings: VITALUserSettings(maximumHeartRateBPM: 188)
+        )
+        let decoded = try VITALDataArchive.decodeJSON(archive.jsonData())
+        XCTAssertEqual(decoded.schemaVersion, 3)
+        XCTAssertEqual(decoded.historicalRecords.count, 1)
+        XCTAssertEqual(decoded.historicalRecords.first?.rawFrame, record.rawFrame)
+        XCTAssertEqual(decoded.userSettings?.maximumHeartRateBPM, 188)
+
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        let first = try await repository.importArchive(decoded)
+        let second = try await repository.importArchive(decoded)
+        let count = try await repository.historicalRecordCount()
+        XCTAssertEqual(first.historicalRecordsAdded, 1)
+        XCTAssertEqual(second.historicalRecordsAdded, 0)
+        XCTAssertEqual(count, 1)
+    }
+
+    func testVersionTwoArchiveWithoutUserSettingsRemainsImportable() throws {
+        let legacy = """
+        {"archiveType":"vital-data-archive","schemaVersion":2,"appVersion":"0.16.0","exportedAt":"2026-12-22T00:00:00Z","snapshots":[],"samples":[],"rawFrames":[],"historicalRecords":[]}
+        """.data(using: .utf8)!
+        let archive = try VITALDataArchive.decodeJSON(legacy)
+        XCTAssertEqual(archive.schemaVersion, 2)
+        XCTAssertNil(archive.userSettings)
+    }
+
+    func testArchiveRejectsInvalidMaximumHeartRateSetting() {
+        let archive = VITALDataArchive(
+            appVersion: "test",
+            snapshots: [],
+            samples: [],
+            rawFrames: [],
+            userSettings: VITALUserSettings(maximumHeartRateBPM: 99)
+        )
+
+        XCTAssertThrowsError(try archive.validateForImport()) { error in
+            XCTAssertEqual(error as? VITALDataArchiveError, .invalidMaximumHeartRate(99))
+        }
+    }
+
+    func testArchivedMaximumHeartRateOnlyRestoresAnUnsetOrInvalidLocalValue() {
+        let settings = VITALUserSettings(maximumHeartRateBPM: 188)
+
+        XCTAssertEqual(settings.maximumHeartRateToRestore(existingValue: nil), 188)
+        XCTAssertEqual(settings.maximumHeartRateToRestore(existingValue: 0), 188)
+        XCTAssertEqual(settings.maximumHeartRateToRestore(existingValue: 250), 188)
+        XCTAssertNil(settings.maximumHeartRateToRestore(existingValue: 185))
+        XCTAssertNil(VITALUserSettings().maximumHeartRateToRestore(existingValue: nil))
+    }
+
+    func testVersionOneArchiveWithoutHistoricalRecordsRemainsImportable() throws {
+        let legacy = """
+        {"archiveType":"vital-data-archive","schemaVersion":1,"appVersion":"0.12.0","exportedAt":"2026-12-22T00:00:00Z","snapshots":[],"samples":[],"rawFrames":[]}
+        """.data(using: .utf8)!
+        let archive = try VITALDataArchive.decodeJSON(legacy)
+        XCTAssertEqual(archive.schemaVersion, 1)
+        XCTAssertTrue(archive.historicalRecords.isEmpty)
     }
 }

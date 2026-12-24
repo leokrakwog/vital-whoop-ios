@@ -10,8 +10,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var storageStatus = "Preparazione database SQLite…"
     @Published private(set) var storedSampleCount = 0
     @Published private(set) var storedRawFrameCount = 0
+    @Published private(set) var storedHistoricalRecordCount = 0
     @Published private(set) var shortTermHRV: HRVWindowResult?
     @Published private(set) var shortTermHRVStatus = "In attesa di almeno 30 intervalli RR validi."
+    @Published private(set) var fiveMinuteHRV: HRVTimeDomainResult?
+    @Published private(set) var fiveMinuteHRVStatus = "In attesa di una finestra RR di almeno 4 minuti."
+    @Published private(set) var rrQualityAssessment: RRIntervalQualityAssessment?
     @Published private(set) var trainingLoadAnalysis: TrainingLoadAnalysis?
     @Published private(set) var trainingLoadStatus = "Imposta la FC massima per analizzare i dati HR reali."
     @Published private(set) var isPreparingExport = false
@@ -19,6 +23,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var dataExportURL: URL?
     @Published private(set) var isImportingArchive = false
     @Published private(set) var archiveImportStatus = "Nessun archivio importato."
+    @Published private(set) var isPreparingProtocolCapture = false
+    @Published private(set) var protocolCaptureExportURL: URL?
+    @Published private(set) var protocolCaptureStatus = "Nessuna cattura protocollare esportata."
 
     // The simulator is deliberately isolated from today's snapshot, real history,
     // persistence and readiness calculations.
@@ -29,10 +36,22 @@ final class AppModel: ObservableObject {
     private let repository: DailySnapshotRepository?
 
     private static let persistenceIntervalNanoseconds: UInt64 = 5_000_000_000
+
+    /// Read the actual target's version so exports cannot lag behind the shipped IPA.
+    private static var archiveAppVersion: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "unknown"
+        let build = info["CFBundleVersion"] as? String ?? "unknown"
+        return "\(version) (build \(build))"
+    }
     private var pendingSnapshot: DailySnapshot?
     private var pendingSamples: [PhysiologicalSample] = []
     private var pendingRawFrames: [RawBLEFrame] = []
+    private var pendingHistoricalRecords: [StoredWhoopHistoricalRecord] = []
+    private var historicalSyncAccumulators: [String: Whoop5HistoricalSyncAccumulator] = [:]
+    private var historicalIngestionTask: Task<Void, Never>?
     private var recentRRIntervals: [PhysiologicalSample] = []
+    private var rrSequenceTracker = RRIntervalSequenceTracker()
     private var persistenceTask: Task<Void, Never>?
     private var simulatorTask: Task<Void, Never>?
 
@@ -102,22 +121,14 @@ final class AppModel: ObservableObject {
             )
         ]
 
-        for (index, interval) in rrIntervalsMilliseconds.enumerated() {
-            let isPlausible = interval.isFinite && (300...2_000).contains(interval)
-            samples.append(
-                PhysiologicalSample(
-                    timestamp: timestamp,
-                    kind: .rrIntervalMilliseconds,
-                    value: interval,
-                    unit: "ms",
-                    origin: .whoop,
-                    quality: isPlausible ? .accepted : .rejected,
-                    deviceID: deviceID,
-                    sourceFrameID: frame.id,
-                    sequenceIndex: index
-                )
-            )
-        }
+        let rrSamples = rrSequenceTracker.makeSamples(
+            intervalsMilliseconds: rrIntervalsMilliseconds,
+            timestamp: timestamp,
+            deviceID: deviceID,
+            sourceFrameID: frame.id,
+            origin: .whoop
+        )
+        samples.append(contentsOf: rrSamples)
 
         recentRRIntervals.append(contentsOf: samples.filter { $0.kind == .rrIntervalMilliseconds })
         if recentRRIntervals.count > 5_000 {
@@ -162,6 +173,173 @@ final class AppModel: ObservableObject {
         queuePersistence(rawFrames: [frame])
     }
 
+    /// Serializes record and metadata handling in the exact order emitted by CoreBluetooth.
+    /// The END callback does not return until the database commit is complete.
+    func enqueueHistoricalRecord(_ event: WhoopHistoricalRecordNotificationEvent) {
+        let previous = historicalIngestionTask
+        historicalIngestionTask = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self else { return }
+            self.ingestHistoricalRecord(
+                event.record,
+                deviceID: event.deviceIdentifier,
+                serviceUUID: event.serviceUUID,
+                characteristicUUID: event.characteristicUUID,
+                receivedAt: event.receivedAt
+            )
+        }
+    }
+
+    /// Enqueues metadata behind all earlier type-47 records and invokes the supplied ACK
+    /// callback only after the END chunk, raw boundary frame and opaque token are committed.
+    func enqueueHistoricalMetadata(
+        _ event: WhoopHistoricalMetadataNotificationEvent,
+        acknowledge: @escaping (Data) -> Void
+    ) {
+        let previous = historicalIngestionTask
+        historicalIngestionTask = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self else { return }
+            if let token = await self.ingestHistoricalMetadata(
+                event.metadata,
+                deviceID: event.deviceIdentifier,
+                serviceUUID: event.serviceUUID,
+                characteristicUUID: event.characteristicUUID,
+                receivedAt: event.receivedAt
+            ) {
+                acknowledge(token)
+            }
+        }
+    }
+
+    /// Stores one parsed type-47 record and keeps its complete frame/channel provenance.
+    /// This passive receive path deliberately does not advance the historical-sync cursor.
+    func ingestHistoricalRecord(
+        _ record: Whoop5HistoricalRecord,
+        deviceID: String,
+        serviceUUID: String,
+        characteristicUUID: String,
+        receivedAt: Date = .now
+    ) {
+        let envelope = Whoop5HistoricalRecordEnvelope(
+            record: record, receivedAt: receivedAt,
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID
+        )
+        if var accumulator = historicalSyncAccumulators[deviceID], accumulator.isActive {
+            let staged = accumulator.append(envelope)
+            historicalSyncAccumulators[deviceID] = accumulator
+            if staged {
+                storageStatus = "Chunk storico in memoria · \(accumulator.stagedRecordCount) record · in attesa di HISTORY_END."
+                return
+            }
+            storageStatus = "Chunk storico oltre il limite di sicurezza: chunk incompleto scartato."
+            return
+        }
+
+        let stored = StoredWhoopHistoricalRecord(
+            deviceID: deviceID, receivedAt: receivedAt,
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID,
+            record: record
+        )
+        queuePersistence(historicalRecords: [stored])
+    }
+
+    /// Processes a validated type-49 boundary and returns the original END token only
+    /// after the matching chunk is durable in SQLite. A missing token or failed commit means no ACK.
+    func ingestHistoricalMetadata(
+        _ metadata: Whoop5HistoricalMetadata,
+        deviceID: String,
+        serviceUUID: String,
+        characteristicUUID: String,
+        receivedAt: Date = .now
+    ) async -> Data? {
+        let metadataFrame = RawBLEFrame(
+            receivedAt: receivedAt, deviceID: deviceID,
+            serviceUUID: serviceUUID, characteristicUUID: characteristicUUID,
+            payload: Data(metadata.rawFrame), origin: .whoop
+        )
+
+        var accumulator = historicalSyncAccumulators[deviceID] ?? Whoop5HistoricalSyncAccumulator()
+        switch metadata.kind {
+        case .historyStart:
+            accumulator.begin()
+            historicalSyncAccumulators[deviceID] = accumulator
+            queuePersistence(rawFrames: [metadataFrame])
+            storageStatus = "Storico WHOOP iniziato · accumulo chunk attivo."
+            return nil
+
+        case .historyEnd:
+            guard let chunk = accumulator.end(metadataFrame: metadata.rawFrame) else {
+                queuePersistence(rawFrames: [metadataFrame])
+                historicalSyncAccumulators[deviceID] = accumulator
+                storageStatus = "HISTORY_END senza START valido: frame conservato, chunk non confermato."
+                return nil
+            }
+            historicalSyncAccumulators[deviceID] = accumulator
+            let records = chunk.records.map { staged in
+                StoredWhoopHistoricalRecord(
+                    deviceID: deviceID,
+                    receivedAt: staged.receivedAt,
+                    serviceUUID: staged.serviceUUID,
+                    characteristicUUID: staged.characteristicUUID,
+                    record: staged.record
+                )
+            }
+
+            guard let token = metadata.endAcknowledgementToken, token.count == 8 else {
+                queuePersistence(rawFrames: [metadataFrame], historicalRecords: records)
+                await flushPendingSave()
+                storageStatus = "Chunk storico conservato senza ACK: HISTORY_END non contiene un token completo di 8 byte."
+                return nil
+            }
+
+            // Drain earlier queued writes first. If anything remains queued after the flush,
+            // do not advance the strap: its unacknowledged chunk is safe to replay.
+            await flushPendingSave()
+            guard pendingSnapshot == nil, pendingSamples.isEmpty,
+                  pendingRawFrames.isEmpty, pendingHistoricalRecords.isEmpty else {
+                queuePersistence(rawFrames: [metadataFrame], historicalRecords: records)
+                await flushPendingSave()
+                storageStatus = "ACK sospeso: una scrittura SQLite precedente non è stata finalizzata."
+                return nil
+            }
+            guard let repository else {
+                storageStatus = "ACK sospeso: database SQLite non disponibile."
+                return nil
+            }
+
+            do {
+                try await repository.commitHistoricalSyncBatch(
+                    deviceID: deviceID,
+                    historicalRecords: records,
+                    rawFrames: [metadataFrame],
+                    cursor: token
+                )
+                storedRawFrameCount = try await repository.rawFrameCount()
+                storedHistoricalRecordCount = try await repository.historicalRecordCount()
+                storageStatus = "Chunk storico salvato atomicamente · \(records.count) record · token conservato · ACK autorizzato."
+                return token
+            } catch {
+                // Keep the entire chunk and boundary locally, but do not acknowledge it.
+                queuePersistence(rawFrames: [metadataFrame], historicalRecords: records)
+                await flushPendingSave()
+                storageStatus = "Commit del chunk fallito · nessun ACK inviato: \(error.localizedDescription)"
+                return nil
+            }
+
+        case .historyComplete:
+            accumulator.complete()
+            historicalSyncAccumulators[deviceID] = accumulator
+            queuePersistence(rawFrames: [metadataFrame])
+            await flushPendingSave()
+            storageStatus = "Trasferimento storico completato dal dispositivo."
+
+        case .unknown:
+            queuePersistence(rawFrames: [metadataFrame])
+        }
+        return nil
+    }
+
     /// Compatibility entry point for callers that only have a spot HR value.
     /// A BPM-only value is deliberately not enough to create RR/HRV samples.
     func ingestLiveHeartRate(_ bpm: Int?) {
@@ -192,11 +370,14 @@ final class AppModel: ObservableObject {
             let records = try await repository.allSnapshots().filter { $0.origin.isPersistableUserData }
             let sampleCount = try await repository.sampleCount(origin: .whoop)
             let rawCount = try await repository.rawFrameCount()
+            let historicalCount = try await repository.historicalRecordCount()
             let recentSamples = try await repository.latestSamples(limit: 5_000, origin: .whoop)
             recentRRIntervals = recentSamples.filter { $0.kind == .rrIntervalMilliseconds }
+            rrSequenceTracker.restore(from: recentRRIntervals)
             updateShortTermHRV()
             storedSampleCount = sampleCount
             storedRawFrameCount = rawCount
+            storedHistoricalRecordCount = historicalCount
 
             if !records.isEmpty {
                 history = records
@@ -208,7 +389,7 @@ final class AppModel: ObservableObject {
                 baseline = BaselineCalculator.calculate(from: records, endingBefore: .now)
             }
 
-            storageStatus = "SQLite pronto · \(records.count) giornate · \(sampleCount) campioni · \(rawCount) frame raw."
+            storageStatus = "SQLite pronto · \(records.count) giornate · \(sampleCount) campioni · \(rawCount) frame raw · \(historicalCount) record storici."
         } catch {
             storageStatus = "Errore lettura SQLite: \(error.localizedDescription)"
         }
@@ -237,7 +418,8 @@ final class AppModel: ObservableObject {
     private func queuePersistence(
         snapshot: DailySnapshot? = nil,
         samples: [PhysiologicalSample] = [],
-        rawFrames: [RawBLEFrame] = []
+        rawFrames: [RawBLEFrame] = [],
+        historicalRecords: [StoredWhoopHistoricalRecord] = []
     ) {
         guard repository != nil else {
             storageStatus = "Dati acquisiti, ma database SQLite non disponibile."
@@ -247,6 +429,7 @@ final class AppModel: ObservableObject {
         if let snapshot { pendingSnapshot = snapshot }
         pendingSamples.append(contentsOf: samples.filter { $0.origin.isPersistableUserData })
         pendingRawFrames.append(contentsOf: rawFrames.filter { $0.origin.isPersistableUserData })
+        pendingHistoricalRecords.append(contentsOf: historicalRecords)
         storageStatus = "Dati acquisiti · scrittura SQLite in coda…"
         guard persistenceTask == nil else { return }
 
@@ -268,7 +451,7 @@ final class AppModel: ObservableObject {
         persistenceTask?.cancel()
         persistenceTask = nil
 
-        guard pendingSnapshot != nil || !pendingSamples.isEmpty || !pendingRawFrames.isEmpty else { return }
+        guard pendingSnapshot != nil || !pendingSamples.isEmpty || !pendingRawFrames.isEmpty || !pendingHistoricalRecords.isEmpty else { return }
         guard let repository else {
             storageStatus = "Dati in coda, ma database SQLite non disponibile."
             return
@@ -277,20 +460,27 @@ final class AppModel: ObservableObject {
         let snapshot = pendingSnapshot
         let samples = pendingSamples
         let frames = pendingRawFrames
+        let historicalRecords = pendingHistoricalRecords
         pendingSnapshot = nil
         pendingSamples.removeAll(keepingCapacity: true)
         pendingRawFrames.removeAll(keepingCapacity: true)
+        pendingHistoricalRecords.removeAll(keepingCapacity: true)
 
         do {
-            try await repository.recordBatch(snapshot: snapshot, samples: samples, rawFrames: frames)
+            try await repository.recordBatch(
+                snapshot: snapshot, samples: samples, rawFrames: frames,
+                historicalRecords: historicalRecords
+            )
             storedSampleCount = try await repository.sampleCount(origin: .whoop)
             storedRawFrameCount = try await repository.rawFrameCount()
-            storageStatus = "SQLite aggiornato · \(history.filter { $0.origin.isPersistableUserData }.count) giornate · \(storedSampleCount) campioni · \(storedRawFrameCount) frame raw."
+            storedHistoricalRecordCount = try await repository.historicalRecordCount()
+            storageStatus = "SQLite aggiornato · \(history.filter { $0.origin.isPersistableUserData }.count) giornate · \(storedSampleCount) campioni · \(storedRawFrameCount) frame raw · \(storedHistoricalRecordCount) storici."
         } catch {
             // Preserve the unsaved batch and retry on the next flush; newer snapshots win.
             if pendingSnapshot == nil { pendingSnapshot = snapshot }
             pendingSamples.insert(contentsOf: samples, at: 0)
             pendingRawFrames.insert(contentsOf: frames, at: 0)
+            pendingHistoricalRecords.insert(contentsOf: historicalRecords, at: 0)
             storageStatus = "Errore salvataggio SQLite: \(error.localizedDescription) · dati mantenuti in coda."
         }
     }
@@ -354,21 +544,108 @@ final class AppModel: ObservableObject {
             let data = try Data(contentsOf: url)
             let archive = try VITALDataArchive.decodeJSON(data)
             let summary = try await repository.importArchive(archive)
+            // Restore a backed-up personal setting only when there is no valid local
+            // value. An archive must never silently replace a user's current preference.
+            let currentMaximumHeartRate = UserDefaults.standard.integer(
+                forKey: VITALPreferenceKeys.maximumHeartRateBPM
+            )
+            let restoredMaximumHeartRate = archive.userSettings?.maximumHeartRateToRestore(
+                existingValue: currentMaximumHeartRate
+            )
+            if let restoredMaximumHeartRate {
+                UserDefaults.standard.set(
+                    restoredMaximumHeartRate,
+                    forKey: VITALPreferenceKeys.maximumHeartRateBPM
+                )
+            }
+
             await restoreStoredData()
 
-            archiveImportStatus = "Ripristino completato · \(summary.snapshotsAdded) giornate · \(summary.samplesAdded) campioni · \(summary.rawFramesAdded) frame nuovi. I duplicati e le giornate già presenti sono stati conservati."
+            let settingsMessage: String
+            if let restoredMaximumHeartRate {
+                settingsMessage = "FC massima personale ripristinata: \(restoredMaximumHeartRate) bpm"
+            } else if (100...240).contains(currentMaximumHeartRate) {
+                settingsMessage = "FC massima locale conservata"
+            } else {
+                settingsMessage = "nessuna FC massima valida da ripristinare"
+            }
+            archiveImportStatus = "Ripristino completato · \(summary.snapshotsAdded) giornate · \(summary.samplesAdded) campioni · \(summary.rawFramesAdded) frame · \(summary.historicalRecordsAdded) record storici nuovi · \(settingsMessage). I record già presenti non sono stati sovrascritti."
         } catch {
             archiveImportStatus = "Importazione non riuscita: \(error.localizedDescription)"
         }
     }
 
     private func updateShortTermHRV() {
+        rrQualityAssessment = RRIntervalQualityAnalyzer.assess(samples: recentRRIntervals)
         if let result = HRVWindowAnalyzer.analyze(samples: recentRRIntervals) {
             shortTermHRV = result
             shortTermHRVStatus = "RMSSD breve su \(result.intervalCount) intervalli RR accettati. Non è HRV notturna."
         } else {
             shortTermHRV = nil
             shortTermHRVStatus = "Servono almeno 30 intervalli RR accettati e una sequenza sufficientemente continua negli ultimi 120 secondi."
+        }
+
+        if let result = HRVTimeDomainAnalyzer.analyze(samples: recentRRIntervals) {
+            fiveMinuteHRV = result
+            fiveMinuteHRVStatus = "Finestra \(Int(result.windowDurationSeconds.rounded())) s · \(result.intervalCount) RR accettati · qualità \(Int((result.acceptedFraction * 100).rounded()))% · \(result.rejectedIntervalCount) scartati."
+        } else {
+            fiveMinuteHRV = nil
+            fiveMinuteHRVStatus = "Servono ≥100 RR accettati, ≥80 coppie valide, ≥240 s di copertura, gap massimo 5 s e almeno 80% di RR accettati."
+        }
+    }
+
+    /// Exports complete CRC-validated WHOOP history/protocol frames (types 47, 49 and 56).
+    /// Type-40 live HR/RR frames and decoded physiological samples are excluded.
+    func prepareWhoopProtocolCaptureExport(
+        deviceID: String,
+        modelNumber: String?,
+        hardwareRevision: String?,
+        firmwareRevision: String?
+    ) async {
+        guard !isPreparingProtocolCapture else { return }
+        guard let repository else {
+            protocolCaptureStatus = "Database locale non disponibile."
+            return
+        }
+        let normalizedDeviceID = deviceID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedDeviceID.isEmpty else {
+            protocolCaptureStatus = "Dispositivo non valido: riconnetti il WHOOP."
+            return
+        }
+
+        isPreparingProtocolCapture = true
+        defer { isPreparingProtocolCapture = false }
+        protocolCaptureStatus = "Finalizzazione delle notifiche e ricostruzione dei frame…"
+        await flushPendingSave()
+
+        do {
+            let notifications = try await repository.rawFrames(
+                limit: 50_000, origin: .whoop, deviceID: normalizedDeviceID
+            )
+            let result = WhoopProtocolCaptureBuilder.build(
+                rawNotifications: notifications,
+                deviceID: normalizedDeviceID,
+                modelNumber: modelNumber,
+                hardwareRevision: hardwareRevision,
+                firmwareRevision: firmwareRevision,
+                appVersion: Self.archiveAppVersion
+            )
+            guard !result.archive.frames.isEmpty else {
+                protocolCaptureExportURL = nil
+                protocolCaptureStatus = "Nessun frame storico/protocollare completo trovato. La cattura viene creata solo dopo aver ricevuto notifiche WHOOP valide."
+                return
+            }
+
+            let data = try result.archive.jsonData()
+            let filename = "VITAL-WHOOP-protocol-capture-\(Int(Date.now.timeIntervalSince1970)).json"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+            try data.write(to: url, options: .atomic)
+            protocolCaptureExportURL = url
+            let summary = result.archive.summary
+            protocolCaptureStatus = "Cattura pronta · \(summary.includedFrames) frame type 47/49/56 · \(summary.realtimeFramesExcluded) frame HR/RR type 40 esclusi · \(summary.invalidFrames) frame non validi · \(summary.truncatedFrames) oltre il limite esclusi."
+        } catch {
+            protocolCaptureExportURL = nil
+            protocolCaptureStatus = "Esportazione diagnostica non riuscita: \(error.localizedDescription)"
         }
     }
 
@@ -394,12 +671,22 @@ final class AppModel: ObservableObject {
                 .filter { $0.origin.isPersistableUserData }
             let frames = try await repository.rawFrames(limit: 50_000)
                 .filter { $0.origin.isPersistableUserData }
+            let historicalRecords = try await repository.historicalRecords(limit: 50_000)
+
+            let maximumHeartRate = UserDefaults.standard.integer(
+                forKey: VITALPreferenceKeys.maximumHeartRateBPM
+            )
+            let userSettings = (100...240).contains(maximumHeartRate)
+                ? VITALUserSettings(maximumHeartRateBPM: maximumHeartRate)
+                : nil
 
             let archive = VITALDataArchive(
-                appVersion: "0.9.0 (build 12)",
+                appVersion: Self.archiveAppVersion,
                 snapshots: snapshots,
                 samples: samples,
-                rawFrames: frames
+                rawFrames: frames,
+                historicalRecords: historicalRecords,
+                userSettings: userSettings
             )
             let data = try archive.jsonData()
             let filename = "VITAL-export-\(Int(Date.now.timeIntervalSince1970)).json"
@@ -407,7 +694,7 @@ final class AppModel: ObservableObject {
             try data.write(to: url, options: .atomic)
 
             dataExportURL = url
-            exportStatus = "Archivio pronto · \(snapshots.count) giornate · \(samples.count) campioni · \(frames.count) frame raw."
+            exportStatus = "Archivio pronto · \(snapshots.count) giornate · \(samples.count) campioni · \(frames.count) frame raw · \(historicalRecords.count) record storici."
         } catch {
             dataExportURL = nil
             exportStatus = "Esportazione non riuscita: \(error.localizedDescription)"

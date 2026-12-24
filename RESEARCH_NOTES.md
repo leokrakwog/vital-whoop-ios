@@ -110,7 +110,92 @@ Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md#pac
 VITAL reads the standard BLE Device Information Service (0x180A) characteristics Manufacturer Name (0x2A29), Model Number (0x2A24), Firmware Revision (0x2A26) and Hardware Revision (0x2A27). These fields are displayed on-device to confirm the connected device and firmware. The serial-number characteristic (0x2A25) is intentionally not read or persisted. An explicit MG model string or WG50 hardware revision can also identify the WHOOP 5/MG RR profile; discovery of the custom fd4b service remains the primary protocol signal.
 
 
-Device Information Service reads are asynchronous. Discovery callbacks only schedule reads; returned UTF-8 strings are parsed in `peripheral(_:didUpdateValueFor:error:)`. The serial number (2A25) is not requested.
+## OpenStrap algorithm portfolio and VITAL integration policy — 2026-12-22
+
+OpenStrap/analytics is an important algorithmic reference, not a WHOOP 5.0 protocol specification. Its current catalog describes a WHOOP 4.0-oriented 1 Hz input substrate and broad families: RR artifact correction and baselines; HRV time/frequency analysis, PRSA, nocturnal RHR, CUSUM, ln-RMSSD readiness, Baevsky stress and Banister/Edwards load; sleep-window detection/staging/hypnogram/circadian indices; respiration; motion; workout detection/energy; wellness anomaly detection; and human-facing sleep regularity/coaching.
+
+The repository is licensed AGPL-3.0. VITAL remains MIT for now. No OpenStrap implementation source is copied into VITAL by this milestone. The algorithm catalog and papers are used as a research index; each VITAL implementation is written independently from the cited scientific method. Any future direct code reuse or linking requires a separate licence decision and appropriate notices/source obligations.
+
+WHOOP 4.0's 1 Hz signal assumptions cannot be presumed for WHOOP 5.0. Every algorithm is gated on the actual WHOOP 5.0 record families, units, timestamps, sampling rate and signal quality available in VITAL. In particular, sleep staging, respiration, motion, absolute SpO2/temperature and frequency-domain HRV remain disabled until their required sensor channels are decoded and validated.
+
+### First independent time-domain implementation
+
+VITAL 0.11.0 adds a five-minute time-domain analyzer over accepted pulse-to-pulse RR observations. It computes RMSSD, SDRR, pRR20, pRR50, mean/median RR and coefficient of variation, using a single-device window and explicit minimum count, observed-span, adjacency and accepted-fraction gates. These are wrist-PPG PRV estimates, not ECG-derived HRV. This first version does not implement Lipponen–Tarvainen ectopic correction, uses RR rather than NN nomenclature for its outputs, and does not claim an NN-cleaned series and does not feed nightly HRV, Recovery or Readiness.
+
+Metric definitions are based on the Task Force report (1996). Minimum duration/count/coverage thresholds are VITAL engineering safeguards and are not clinical cut-offs. The next analytics foundations are RR artifact classification/correction, Lomb–Scargle over validated beat timestamps, PRSA and personal-baseline normalization, all independently implemented and tested.
+
+References:
+- OpenStrap analytics algorithm catalog: https://github.com/OpenStrap/analytics/blob/main/ALGORITHMS.md
+- OpenStrap analytics licence: https://github.com/OpenStrap/analytics/blob/main/LICENSE
+- Task Force of the European Society of Cardiology and the North American Society of Pacing and Electrophysiology (1996), Heart rate variability: standards of measurement, physiological interpretation and clinical use, *Circulation* 93(5):1043–1065.
 
 
-Device Information callback structure was rechecked after CI: `didDiscoverCharacteristicsFor` only schedules the reads, and the returned values are decoded in `didUpdateValueFor`. The delegate implementation contains one notification-state callback and one value-update callback.
+## Device Information Service asynchronous read handling — 2026-12-22
+
+CoreBluetooth characteristic discovery does not guarantee that `characteristic.value` is populated in the discovery callback. VITAL now schedules reads in `peripheral(_:didDiscoverCharacteristicsFor:error:)` and parses manufacturer, model, hardware and firmware UTF-8 values only in `peripheral(_:didUpdateValueFor:error:)`, after the read completes. The serial-number characteristic is not requested.
+
+
+## Historical packet-47 structural parser — 2026-12-22
+
+The current NOOP protocol reference identifies packet type 47 as historical data and byte 9 as the record-layout selector. For layouts R18/R20/R21/R26, the common header has a u32 record index at complete-frame byte 11 and Unix seconds at byte 15. The documented frame shapes are R18 124 bytes, R20 2,140 bytes, R21 1,244 bytes and R26 88 bytes. R20 has five fixed optical blocks with a per-slot valid count; R21 has independently bounded accelerometer and gyroscope counts; R26 carries one raw optical base plus 24 signed deltas. Unmapped optical/IMU metadata and scale values remain raw.
+
+VITAL now validates the complete packet-47 format-1 envelope and CRC again at the parser boundary, checks exact documented lengths before enabling typed layouts, and bounds-checks sample counts before reading arrays. Unknown layout IDs and known IDs with a different length remain opaque, preserving the full reassembled frame for future analysis. It does not infer wavelengths, optical calibration, SpO2, IMU physical scale, sleep stages or WHOOP scores. The Device diagnostics panel displays only structural metadata; these records do not yet feed analytics or the SQLite history store.
+
+Firmware boundary is important: the NOOP reference uses 50.42.1.0 as its common WHOOP 5/MG baseline. The repository separately documents an earlier 50.41.1.0 observation for standard HR-service R-R units, but that does not prove that the complete R18/R20/R21/R26 schemas are identical on 50.41.1.0. VITAL's parser tests are synthetic conformance tests for the documented shape, not hardware captures. Target-firmware activation remains gated on sanitized fixtures from the actual strap.
+
+Reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md and https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL.md.
+
+License boundary: NOOP's LICENSE states that its original code and documentation are PolyForm Noncommercial 1.0.0, while protocol facts (IDs, framing and byte offsets) are factual wire observations that may be reused. VITAL has not copied NOOP source code; only the documented wire facts informed this independent Swift implementation.
+
+
+## WHOOP 5.0 firmware image inspection — 50.41.1.0
+
+The user supplied MAVERICK-50.41.1.0.zbin(2).zip. The ZIP contains one file, maverick-50.41.1.0.zbin, 1,152,584 bytes. Its SHA-256 is 1eddf82b2f97d28cad36baf494eae250130e2bd0fe54a538fca68593f8ff0c04. The image has a 512-byte outer header followed by a gzip stream; decompression yields 1,734,960 bytes. Embedded metadata includes version family 50.41.x.x and build timestamp 2026-07-29T18:10:29.
+
+The decompressed image's printable firmware strings include Maverick BLE command handlers for Abort Historical Transmits, Send Historical Data, Historical Result and Enable/Disable High Frequency Historical Sync. It also contains BLE historical state-machine log labels for awaiting metadata start/end, historical data bursts, transfer termination, retry/backstop timeouts, and response/ACK handling. Flash-layer strings describe read/write/oldest/trim pointers and wrap counts. This confirms that the supplied 50.41.1.0 image contains a historical-transfer implementation; strings do not establish the exact type-49 field offsets, cursor byte order, or ACK payload contract.
+
+The current VITAL implementation classifies type-49 START/END/COMPLETE boundaries from CRC-validated frames, extracts the original eight-byte END token only when it is fully inside the declared payload, persists each completed chunk and its raw END frame/token atomically, and sends command 23 only after that commit succeeds. It does not interpret trim fields or issue destructive maintenance commands. Physical validation against a sanitized capture from the exact installed 50.41.1.0 strap remains outstanding.
+
+
+## RR quality screening — 2026-12-23
+
+VITAL 0.16.2 adds a diagnostic-only local-median screen over accepted RR intervals. It uses a configurable deviation threshold (initial default 250 ms), requires a local neighborhood, and splits the sequence at rejected/implausible intervals and gaps. It reports candidate counts only. It does not modify, interpolate, delete or reclassify any source interval and it does not feed PRV, readiness or training-load calculations.
+
+The 250 ms default is a starting screen, not a universal physiological limit. Kubios documents a 250 ms "medium" threshold at 60 bpm for its threshold-based artefact correction and states that thresholds are adjusted for mean heart rate and should be selected individually. VITAL does not copy Kubios' correction behavior or present this screen as equivalent to Kubios' automatic dRR algorithm.
+
+The 2026 guidelines for rigor and reproducibility in HRV research emphasize that automated outlier flags are not necessarily artefacts, recommend careful review, and call for transparent reporting of removed/corrected intervals. They also note that excluding abnormal intervals can create selection bias. For that reason VITAL surfaces candidates without asserting ectopy or applying corrections. Actual ectopic-beat handling remains open pending independent reference comparisons and real device captures.
+
+References:
+- Kubios HRV User's Guide 3.2, section 3.2, Artefact correction algorithms: https://www.kubios.com/downloads/Kubios_HRV_Users_Guide_3_2_0.pdf
+- Guidelines for rigor and reproducibility of heart rate variability within human cardiovascular research (2026): https://journals.physiology.org/doi/full/10.1152/ajpheart.00041.2026
+- Task Force of the European Society of Cardiology and the North American Society of Pacing and Electrophysiology, Heart rate variability: standards of measurement, physiological interpretation and clinical use: https://www.ahajournals.org/doi/10.1161/01.CIR.93.5.1043
+
+
+## RR sample ordering across packet boundaries — 2026-12-24
+
+The live ingestion path previously assigned RR sequence indices from zero for every notification. Packet-40 samples share one packet timestamp, and the published WHOOP 5/MG layout documents the adjacent 16-bit time field as unresolved; it does not provide an independently validated timestamp for every RR interval. Consequently, multiple packets emitted within the same Unix second could have tied timestamps and repeated local indices, leaving sorting order ambiguous.
+
+VITAL now assigns a monotonically increasing `sequenceIndex` per device across incoming packets and restores each device's high-water mark from persisted SQLite samples. Rejected/implausible intervals still consume a position so they remain explicit adjacency breaks. This preserves observed packet arrival order where packet timestamps tie; it does not create per-beat timestamps, interpret the unresolved subsecond field, infer missing beats, or identify/correct ectopic beats.
+
+Protocol reference boundary: [NOOP WHOOP 5/MG sensor protocol](https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md), whose packet-40 section explicitly leaves the additional time field's scale and epoch coupling unresolved.
+
+
+## Portable personal settings — 2026-12-24
+
+VITAL 0.16.5 upgrades its portable archive schema to version 3 and includes the personal maximum-heart-rate value used by the Edwards-style load analyzer, but only when the saved value is in the accepted 100–240 bpm range. Import validates this field and applies it only when the destination device has no valid local value; a valid destination preference takes precedence. Version-1 and version-2 backups remain importable without settings and do not clear local preferences.
+
+Bluetooth peripheral identifiers and pairing preferences are intentionally excluded from portable backups. The archive is a portable data/settings backup, not a device-pairing clone.
+
+
+## Poincaré PRV metrics — 2026-12-24
+
+VITAL 0.16.6 adds the Poincaré ellipse axes to its five-minute RR analysis. For the accepted successive pairs only, define (RR_x=[RR_1,\ldots,RR_{N-1}]) and (RR_y=[RR_2,\ldots,RR_N]). The rotated coordinates are ((RR_x-RR_y)/\sqrt{2}) and ((RR_x+RR_y)/\sqrt{2}); SD1 and SD2 are the sample standard deviations of those two coordinate series. The SD1/SD2 ratio is reported only when SD2 is greater than zero.
+
+The pair set is identical to that used by the existing RMSSD and pRR calculations: rejected/implausible intervals and gaps above the configured five-second limit break adjacency. The implementation uses the sample standard deviation (n−1), finite-value checks and no interpolation. SD1 is retained in the result model but is not displayed as a separate card because it is closely related to RMSSD; Trends displays SD2 and SD1/SD2.
+
+These are still wrist-PPG pulse-rate-variability estimates, not ECG-derived NN HRV. No ectopic-beat correction is performed, and these metrics do not feed nightly HRV, Readiness or Recovery. Synthetic reference-formula tests validate the implementation shape, not the physical WHOOP 5.0 sensor or firmware.
+
+References:
+- “The effectiveness of time domain and nonlinear heart rate variability metrics in ultra-short time series,” *Physiological Reports* (2023): https://journals.physiology.org/doi/full/10.14814/phy2.15863
+- NeuroKit2 HRV nonlinear documentation, including SD1/SD2 definitions and SD1's relationship to RMSSD: https://neuropsychology.github.io/NeuroKit/functions/hrv.html
+- NeuroKit2 independent implementation reference, with the successive-pair filtering and sample-standard-deviation calculations: https://github.com/neuropsychology/NeuroKit/blob/master/neurokit2/hrv/hrv_nonlinear.py

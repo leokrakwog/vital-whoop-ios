@@ -148,7 +148,7 @@ struct DeviceView: View {
                     }
                     if !scanner.whoopCharacteristics.isEmpty {
                         Panel {
-                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Ispezione GATT e notifiche passive · il canale comando non viene mai scritto")
+                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Canali di notifica e caratteristica comando del servizio GATT proprietario.")
                             ForEach(scanner.whoopCharacteristics, id: \.self) { uuid in
                                 HStack {
                                     Text(uuid)
@@ -163,7 +163,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Protocollo WHOOP 5",
-                            subtitle: "Ricezione passiva dei canali fd4b · i payload originali vengono archiviati prima dell'interpretazione."
+                            subtitle: "Handshake WHOOP 5, richiesta storico e ACK per chunk dopo il commit SQLite. I layout fisiologici non ancora verificati restano raw."
                         )
                         HStack(spacing: 12) {
                             protocolCounter("Notifiche", value: scanner.whoopNotificationsReceived)
@@ -175,15 +175,82 @@ struct DeviceView: View {
                              : "Canali attivi: \(scanner.activeNotificationChannels.map { String($0.suffix(4)) }.joined(separator: " · "))")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(VITALTheme.muted)
+                        Text(scanner.whoopHistorySyncStatus)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(scanner.whoopHistorySyncReady ? VITALTheme.accent : VITALTheme.muted)
+                        HStack(spacing: 10) {
+                            Button {
+                                scanner.requestHistoricalSync()
+                            } label: {
+                                Label("Sincronizza storico WHOOP", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(VITALTheme.accent)
+                            .foregroundStyle(.black)
+                            .disabled(!scanner.whoopHistorySyncReady || scanner.isWhoopHistorySyncActive)
+
+                            Text("ACK \(scanner.acknowledgedHistoricalChunks)")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(VITALTheme.accent)
+                        }
                         if let summary = scanner.latestWhoopFrameSummary {
                             Text(summary)
                                 .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(VITALTheme.accent)
-                        } else {
-                            Text("In attesa di notifiche WHOOP. La presenza del servizio GATT non garantisce che il firmware invii dati senza una sessione applicativa.")
-                                .font(.system(size: 11))
                                 .foregroundStyle(VITALTheme.muted)
                         }
+                    }
+                    Panel {
+                        SectionHeading(
+                            title: "Cattura diagnostica protocollo",
+                            subtitle: "Esporta frame storici WHOOP completi e validati per l'analisi del firmware."
+                        )
+                        Button {
+                            guard let deviceID = scanner.connectedDeviceIdentifier else { return }
+                            Task {
+                                await model.prepareWhoopProtocolCaptureExport(
+                                    deviceID: deviceID,
+                                    modelNumber: scanner.deviceModelNumber,
+                                    hardwareRevision: scanner.hardwareRevision,
+                                    firmwareRevision: scanner.firmwareRevision
+                                )
+                            }
+                        } label: {
+                            HStack {
+                                if model.isPreparingProtocolCapture {
+                                    ProgressView().tint(.black)
+                                } else {
+                                    Image(systemName: "waveform.path.ecg")
+                                }
+                                Text(model.isPreparingProtocolCapture ? "Preparazione cattura…" : "Esporta cattura protocollo WHOOP")
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(VITALTheme.accent)
+                        .foregroundStyle(.black)
+                        .disabled(model.isPreparingProtocolCapture || scanner.connectedDeviceIdentifier == nil)
+
+                        if let url = model.protocolCaptureExportURL {
+                            ShareLink(item: url, preview: SharePreview("VITAL WHOOP protocol capture")) {
+                                Label("Condividi cattura JSON", systemImage: "square.and.arrow.up")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(VITALTheme.accent)
+                        }
+                        Text(model.protocolCaptureStatus)
+                            .font(.system(size: 11))
+                            .foregroundStyle(VITALTheme.muted)
+                        Text("Include soltanto frame completi type 47/49/56 ricostruiti dalle notifiche salvate. Esclude i frame realtime type 40, HR/RR decodificati, campioni, seriale e identificativo Bluetooth del dispositivo. I frame storici raw possono comunque contenere dati fisiologici: condividi il file soltanto con chi deve analizzarli.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
                         SectionHeading(title: "Simulatore locale", subtitle: "Genera campioni sintetici per verificare l'interfaccia senza il WHOOP.")
@@ -240,6 +307,7 @@ struct DeviceView: View {
                         HStack(spacing: 14) {
                             Label("\(model.storedSampleCount) campioni", systemImage: "waveform.path")
                             Label("\(model.storedRawFrameCount) frame raw", systemImage: "internaldrive")
+                            Label("\(model.storedHistoricalRecordCount) record storici", systemImage: "clock.arrow.circlepath")
                         }
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(VITALTheme.accent)
@@ -250,7 +318,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Esportazione dati",
-                            subtitle: "Crea un archivio JSON locale con snapshot, campioni fisiologici e payload BLE originali."
+                            subtitle: "Crea un backup locale con snapshot, campioni, payload BLE, record storici e impostazioni personali supportate."
                         )
                         Button {
                             Task { await model.prepareDataExport() }
@@ -303,13 +371,13 @@ struct DeviceView: View {
                         Text(model.archiveImportStatus)
                             .font(.system(size: 11))
                             .foregroundStyle(VITALTheme.muted)
-                        Text("I payload binari sono inclusi come Base64. Per evitare esportazioni eccessive, il file contiene al massimo gli ultimi 50.000 campioni e 50.000 frame.")
+                        Text("I payload binari sono inclusi come Base64. Il backup include al massimo gli ultimi 50.000 campioni, frame raw e record storici, oltre alla FC massima personale valida. In importazione le impostazioni del backup vengono applicate soltanto se sul dispositivo non esiste già un valore locale valido; gli identificativi Bluetooth restano esclusi.")
                             .font(.system(size: 10))
                             .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali di notifica WHOOP 5.0 quando esposti dal dispositivo. Ricompone i frame, decodifica il packet realtime type 40 e archivia frammenti, frame completi e campioni in SQLite. Non invia il client hello né comandi proprietari: la consegna live, la sessione applicativa e la compatibilità con firmware 50.41.1.0 vanno ancora verificate sul bracciale; lo storico type 47 e il backfill non sono ancora implementati.")
+                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali WHOOP 5.0. I frame type 40 vengono decodificati per HR/RR; i frame storici type 47 e i metadata type 49 vengono invece verificati a livello di envelope/CRC e conservati integralmente in formato raw. La decodifica R18/R20/R21/R26 e il riconoscimento START/END/COMPLETE restano disattivati sul dispositivo finché non avremo fixture reali del firmware installato. Nessun client hello, richiesta storico, ACK o comando di trim viene inviato.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }

@@ -13,7 +13,6 @@
 - [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS.
 
 ## Milestone 1 — actual strap acquisition
-- [x] Keep Device Information characteristic discovery and value decoding in distinct CoreBluetooth delegate callbacks with no duplicate delegate fragments.
 - [x] Read Device Information values only after the BLE value callback returns the characteristic data; keep discovery and value parsing in their correct CoreBluetooth lifecycle callbacks.
 - [x] Read and display standard Device Information Service manufacturer/model/hardware/firmware fields; avoid collecting the serial number.
 - [x] Decode the documented WHOOP 5/MG realtime type-40 HR/RR packet into local HR/RR samples, retaining the complete raw frame and distinct device/receive timestamps.
@@ -23,25 +22,47 @@
 - [x] Bounded automatic reconnect after the user explicitly selects a peripheral.
 - [x] Restore the selected peripheral after Bluetooth becomes available; explicit disconnect disables retries.
 - [x] Connection and GATT service-discovery timeouts with explicit status reporting.
-- [x] Discover the WHOOP 5 custom service and subscribe passively to its four documented notification channels when exposed.
+- [x] Discover the WHOOP 5 custom service, subscribe to its four notification channels and identify the command characteristic.
+- [x] Run CLIENT_HELLO only after all supported notification subscriptions are active; correlate its command response before enabling history sync.
 - [x] Preserve original custom-channel notification payloads locally before parsing.
-- [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on firmware 50.41.1.0.
+- [x] Export complete CRC-valid WHOOP history/protocol frames (types 47/49/56) reconstructed from per-channel saved BLE notifications, with firmware metadata and without type-40 HR/RR samples or device identifiers.
+- [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on the physical strap; the supplied firmware image contains an embedded `50.41.1.0` string, but the installed Device Information revision still needs to match.
 - [ ] Capture sanitized protocol fixtures from the user's own device.
 - [ ] Confirm notification sequence and fragment boundaries on firmware 50.41.1.0.
 
 ## Milestone 2 — historical data pipeline
 - [x] Validate the WHOOP 5 envelope and CRC16/CRC32; preserve raw fragments before interpretation.
 - [x] Keep fragment buffers independent per GATT notification channel.
-- [ ] Implement schema-driven type/sequence-specific record decoding using verified fixtures for the target firmware.
-- [ ] Decode historical record families with fixture tests for every supported version.
-- [ ] Add crash-safe offload cursors and duplicate protection using device_sync_state.
-- [ ] Define retention, export and backup policies for raw captures.
+- [x] Add strict structural parsing for documented packet-47 R18/R20/R21/R26 shapes, with exact-length and sample-count bounds and opaque fallback for unknown variants.
+- [ ] Activate each packet-47 schema on device only after obtaining sanitized WHOOP 5.0 fixtures correlated with the physical strap's Device Information firmware revision; the supplied image contains an internal `50.41.1.0` version literal, but is not itself a BLE capture.
+- [ ] Validate R18/R20/R21/R26 and unknown-layout handling against sanitized captures from each supported firmware version; synthetic tests alone are not device validation.
+- [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
+- [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.
+- [x] Add a testable type-49 reference-baseline classifier and bounded START/END/COMPLETE chunk accumulator in VITALCore.
+- [x] Keep type-47 historical payloads opaque on-device while enabling the documented type-49 START/END/COMPLETE transfer boundaries.
+- [x] Extract the exact eight-byte HISTORY_END token from raw bytes 21..<29 only when the entire token precedes the CRC32 trailer.
+- [x] Implement the normal history command flow: CLIENT_HELLO, SEND_HISTORICAL_DATA (22), and per-chunk HISTORICAL_DATA_RESULT (23).
+- [x] Serialize historical receive events and commit each END chunk, complete raw boundary frame and opaque token atomically in SQLite before sending ACK 23.
+- [x] Require a successful CoreBluetooth write-with-response completion for every command; hold or omit ACK on missing token, queue error or failed local commit.
+- [x] Add a history watchdog and a manual repeat-sync action; unacknowledged chunks remain replayable.
+- [x] Expand the offline type-47 reference decoder to R16/R17 ECG and R22 queued-channel records, with raw-value preservation and synthetic CRC-valid tests.
+- [x] Enforce opaqueOnly on the live type-47 path even for exact known frame lengths.
+- [ ] Verify the completed protocol state machine against sanitized captures from the user's physical WHOOP and the exact installed Device Information firmware revision.
+- [x] Persist type-47 frames as raw records with the original GATT channel and phone receive time; exact retransmissions are deduplicated per device/channel.
+- [ ] Decode strap timestamps and typed R18/R20/R21/R26 fields on device after target-firmware fixtures validate offsets and layout semantics.
+- [x] Include historical records in portable archive schema v2 and preserve schema-v1 import compatibility.
+- [x] Add a dedicated, bounded protocol-capture export for incoming complete history/protocol frames; malformed and incomplete frames are not promoted to capture records.
+- [ ] Define retention, export-size limits and backup policies for long-term raw captures.
 
 ## Milestone 3 — validated analytics
 - [x] Edwards-style cardiovascular load wired to accepted real HR observations, with per-minute coverage and continuity gates and a user-supplied maximum HR.
 - [x] Short-term RMSSD analyzer over accepted contiguous RR observations with explicit sample-count and time-gap requirements; kept separate from nightly HRV/readiness.
+- [x] Five-minute RR time-domain metrics (RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR) with one-device isolation, coverage and quality gates; PPG-derived PRV remains separate from readiness.
+- [x] Poincaré SD1/SD2 axes and SD1/SD2 ratio from the same accepted contiguous RR pairs, with reference-formula tests; PPG-derived PRV only, not readiness.
+- [x] Add a non-correcting local-median RR outlier screen with continuity segmentation, transparent candidate counts and synthetic tests; it does not identify ectopy or feed readiness.
 - [ ] HRV quality and ectopic-beat handling; compare independent implementations.
-- [ ] Personal baselines with minimum sample thresholds and confidence.
+- [x] Personal baseline coverage by metric over completed days, with minimum seven-day threshold and transparent 7/14/21-day confidence tiers; confidence describes sample coverage, not clinical accuracy.
+- [x] Preserve monotonically increasing per-device RR sample order across packet boundaries and same-second timestamps; restore sequence high-water marks from persisted samples without inferring beat timestamps.
 - [ ] HRV analysis windows from contiguous validated RR series.
 - [ ] Sleep-window detection and sleep staging only after required accelerometer/HR features are validated.
 - [ ] RHR, respiratory rate and stress calculations with method citations and quality flags.
@@ -51,7 +72,7 @@
 ## Milestone 4 — product polish
 - [x] Validated JSON archive import with SQLite deduplication and preservation of existing daily snapshots.
 - [x] Versioned JSON export for snapshots, physiological samples and original BLE payloads; demo and simulated data excluded.
-- [ ] Persist and migrate user settings and data safely.
+- [x] Version portable personal settings with the data archive; validate the maximum-HR value, preserve existing valid local settings on restore, and retain schema-1/2 import compatibility. Bluetooth pairing identifiers remain local.
 - [ ] Import Apple Health/CSV where technically and legally appropriate.
 - [ ] Export user data in documented formats.
 - [ ] Accessibility, localization, battery use and background BLE investigation.

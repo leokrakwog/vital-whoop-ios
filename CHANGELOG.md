@@ -1,16 +1,132 @@
 # Changelog
 
-## 0.10.2 (build 15)
+## 0.16.7 (build 30)
 
-- Removes a stale duplicate CoreBluetooth delegate fragment in the Device Information characteristic-discovery callback.
-- Keeps asynchronous Device Information value parsing exclusively in `didUpdateValueFor`, after the characteristic data is actually returned.
+- Adds Poincaré SD1 and SD2 axes and the SD1/SD2 ratio to the five-minute RR-derived PRV analysis.
+- Calculates both axes from the exact same accepted successive RR pairs as the other time-domain metrics; rejected intervals and gaps above five seconds still break adjacency.
+- Uses Welford's online sample-variance algorithm so constant Poincaré axes remain exactly zero rather than acquiring a spurious floating-point variance.
+- Shows SD2 and SD1/SD2 in Trends; SD1 remains available in the result model but is not duplicated as a separate card because of its close mathematical relationship to RMSSD.
+- Leaves all Poincaré outputs outside Recovery/Readiness and does not add ectopic-beat correction or ECG-HRV claims.
+- Adds an independent reference-formula test for both rotated axes, the ratio and zero-variance handling.
 
+
+## 0.16.5 (build 28)
+
+- Upgrades portable backup archives to schema version 3 and includes the validated personal maximum-heart-rate setting.
+- Continues to import schema-version 1 and 2 archives without settings; missing preference data leaves local settings unchanged.
+- Restores an archived maximum HR only when the device has no valid local value, and validates imported values to 100–240 bpm.
+- Deliberately excludes Bluetooth peripheral identifiers and pairing preferences from portable backups.
+- Adds compatibility, validation, round-trip and non-overwrite policy tests.
+
+
+## 0.16.4 (build 27)
+
+- Assigns monotonically increasing RR sample sequence indices per device across packet boundaries, so packets sharing a whole-second timestamp retain their receive order.
+- Restores per-device sequence high-water marks from SQLite samples on launch and archive import; rejected intervals still occupy a sequence position and break adjacency.
+- Adds deterministic tests for same-timestamp multi-packet ordering, per-device isolation, persisted-index restoration and rejected-interval positioning.
+- Does not infer per-beat timestamps from the unresolved packet subsecond field, synthesize missing intervals or perform ectopic correction.
+
+## 0.16.3 (build 26)
+
+- Adds per-metric rolling 28-day personal-baseline coverage in Trends.
+- Counts completed real-data days once per metric, excluding demo data, incomplete current day, invalid values and duplicate days.
+- Requires seven valid days before a baseline is considered available; reports initial, medium and high coverage tiers at 7, 14 and 21 days.
+- Explicitly describes confidence as sample coverage, not clinical certainty or sensor accuracy.
+- Adds deterministic tests for thresholds, metric independence, duplicate-day handling and exclusion rules.
+
+
+## 0.16.2 (build 25)
+
+- Adds a conservative, non-correcting local-median RR anomaly screen with gap/rejection segmentation and transparent assessment counts.
+- Exposes possible statistical outlier candidates in Trends without modifying RR samples or feeding PRV, Readiness or cardiovascular load.
+- Adds synthetic tests for stable series, isolated deviations, rejected intervals, long gaps, device isolation and invalid parameters.
+- Keeps ectopic-beat identification/correction explicitly unimplemented pending independent validation and real WHOOP captures.
+
+
+## 0.16.1 (build 24)
+
+- Expands the offline type-47 reference decoder to historical layouts R16/R17 ECG and R22 queued-channel records, preserving raw sample/flag/metadata values without clinical interpretation.
+- Enforces `.opaqueOnly` before decoding even when a type-47 frame happens to match a known layout length; live WHOOP ingestion therefore continues to preserve full raw frames.
+- Adds exact-length CRC-valid fixture tests for R16, R17, R22 and for the opaque live-decoding policy.
+
+## 0.16.0 (build 23)
+
+- Adds the WHOOP 5/MG command codec for the published CLIENT_HELLO frame, SEND_HISTORICAL_DATA (22), HISTORICAL_DATA_RESULT (23), response parsing and CRC-framed command construction.
+- Starts CLIENT_HELLO after all supported notification channels are subscribed; starts the history request only after the matching command response is accepted.
+- Reassembles and classifies type-49 START/END/COMPLETE metadata, while keeping type-47 layouts opaque pending firmware-matched fixtures.
+- Extracts HISTORY_END's original eight-byte token from frame offsets 21..<29 only when the bytes are fully inside the validated payload, before the CRC32 trailer.
+- Serializes historical records and metadata in receive order. END chunks, their complete raw boundary frame and the opaque token are committed atomically to SQLite before ACK 23 is written with response.
+- Uses a serialized command-write queue, response correlation, connection resets, a client-hello timeout and a historical transfer watchdog; adds manual history resync UI and chunk ACK counter.
+- Missing tokens, malformed END frames, database failures and GATT write errors never advance the strap with a speculative ACK. Unacknowledged data remains eligible for retransmission.
+- No trim, force-read-pointer, erase or undocumented high-frequency-sync maintenance commands are included.
+
+## 0.15.3 (build 22)
+
+- Adds a dedicated WHOOP protocol-capture JSON export reconstructed from the stored raw GATT notification fragments using the existing per-characteristic reassembler and frame CRC validation.
+- Includes only complete incoming protocol/history frames of types 47, 49 and 56, retaining exact frame bytes, channel UUID and receive time together with model/hardware/firmware revision metadata.
+- Explicitly excludes realtime type-40 HR/RR frames, decoded physiological samples, Bluetooth peripheral identifier and serial number from the dedicated capture archive.
+- Adds a device-scoped raw-notification query, a bounded capture size, capture summary counters for invalid/filtered/truncated frames, and tests for fragmented/interleaved channels, CRC failures and privacy exclusions.
+- The capture is receive-only: it does not initiate a session, write to the command characteristic, send ACKs or advance a cursor.
+
+## 0.15.2 (build 21)
+
+- Adds an explicit historical decoding policy: `referenceBaseline` remains available for offline parser fixtures, while the CoreBluetooth receive path selects `opaqueOnly` for both type-47 records and type-49 metadata until target-firmware captures validate the layouts and command semantics.
+- Keeps envelope/CRC validation and persists the complete type-47/type-49 frames with their original channel and receive timestamp; type-47 layout bytes remain visible but header fields and typed R18/R20/R21/R26 fields are not inferred on-device.
+- Prevents unverified type-49 command values from opening or closing the historical chunk accumulator on the physical device. No guessed START/END/COMPLETE meaning is allowed to affect persistence boundaries.
+- Adds tests proving that opaque-only type-47 and type-49 paths preserve their exact raw frame and payload while declining reference-layout/boundary classification.
+- Extends firmware analysis with the nested 512-byte image-header layout, vector-table evidence and Thumb disassembly observations. The file remains a raw firmware image without source-level symbols; no command or ACK byte layout is inferred.
+
+## 0.15.0 (build 19)
+
+- Adds a CRC-validated WHOOP type-49 metadata parser for HISTORY_START, HISTORY_END and HISTORY_COMPLETE, retaining the complete raw payload and frame.
+- Adds a bounded pure-Swift chunk accumulator that stages type-47 records between START and END, supports multiple END-delimited chunks and discards incomplete sessions.
+- Integrates type-49 notifications into the iOS receive path. A chunk is persisted only after END; records outside an active session continue through passive persistence.
+- Keeps END payload bytes opaque: no timestamp, trim cursor or ACK token is inferred from unvalidated offsets. No command, history request, ACK or cursor advancement is sent or performed.
+- Adds tests for metadata classification, CRC/type rejection, chunk boundaries, multiple chunks, incomplete sessions and capacity overflow.
+- Inspects the uploaded Maverick firmware image (SHA-256 `1eddf82b2f97d28cad36baf494eae250130e2bd0fe54a538fca68593f8ff0c04`). Embedded metadata reports `50.41.x.x` and build time `2026-07-29T18:10:29`; the image contains history-transfer, phone-response, retry, flash-trim and wrap-state strings. The filename labels it 50.41.1.0, but the masked embedded version does not independently confirm that patch. See `docs/WHOOP_50_41_1_0_FIRMWARE_ANALYSIS.md`.
+
+
+## 0.14.0 (build 18)
+
+- Adds SQLite schema migration 3 and a `historical_records` table for parsed WHOOP type-47 records, complete validated frames, device/channel provenance, strap timestamps, receive times and decoder version.
+- Persists R18/R20/R21/R26 payloads as typed, Codable structures while preserving opaque layouts and mismatched-length records with their original bytes.
+- Deduplicates exact retransmissions using device ID, notification channel and complete raw-frame bytes; record-index reuse alone is not treated as identity.
+- Adds actor-isolated save/query/count APIs and an atomic historical-sync commit that inserts records, raw frames, scalar samples and the next opaque cursor together.
+- Streams parsed type-47 records from CoreBluetooth into SQLite without issuing proprietary commands or advancing a sync cursor.
+- Upgrades portable JSON archives to schema v2 and includes historical records in export/import; schema-v1 archives remain importable with an empty historical-record collection.
+- Adds tests for record persistence/reopen, exact duplicate handling, atomic record/cursor commit, archive round-trip, idempotent import and schema-v1 compatibility.
+
+## 0.13.0 (build 17)
+
+- Adds strict, pure-Swift structural decoding for historical packet-47 layouts R18 (124 bytes), R20 (2,140 bytes), R21 (1,244 bytes) and R26 (88 bytes).
+- Revalidates the WHOOP envelope at the parser boundary, checks fixed lengths and bounds-checks R18/R20/R21 sample counts before reading arrays.
+- Retains raw RR words, optical codes, IMU vectors, metadata and the complete validated frame; no wavelength, optical calibration, IMU scale, sleep stage or clinical interpretation is inferred.
+- Unknown layouts and known layouts with a different frame length stay opaque instead of being forced through a possibly incompatible schema.
+- Adds deterministic tests for known field offsets, signed samples, counts, length mismatch, unknown layouts, CRC failures and unsupported packet types.
+- Displays recognized historical layout metadata in Device diagnostics without initiating a command or promoting raw values into analytics.
+- Uses the current protocol reference's 50.42.1.0 layout baseline as a research boundary; physical compatibility with target firmware 50.41.1.0 remains unverified.
+
+## 0.12.0 (build 16)
+
+- Adds an opaque, Codable per-device synchronization checkpoint model.
+- Adds actor-isolated APIs to read a device checkpoint and atomically commit one device's WHOOP samples, original raw frames and next cursor in a single SQLite transaction.
+- Stores cursors as Base64 only as a reversible SQLite representation; the public API exposes the original bytes without interpreting them.
+- Filters out simulated/imported data and records explicitly associated with another device from a WHOOP sync batch.
+- Adds persistence/reopen tests for cursor byte fidelity, raw-frame/sample durability, device isolation and invalid device IDs.
+- Does not send WHOOP commands, acknowledge historical chunks or enable type-47 decoding; those remain gated on verified target-firmware fixtures and protocol validation.
+
+## 0.11.0 (build 15)
+
+- Adds a pure-Swift five-minute RR time-domain analyzer for RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR.
+- Enforces one-device isolation, at least 240 seconds of observed span, 100 accepted intervals, 80 valid successive pairs, at least 80% accepted intervals and a five-second adjacency gap limit.
+- Rejected or implausible intervals break successive-pair calculations; no ectopic-beat interpolation is claimed.
+- Adds the metrics to Trends, labelled as PPG-derived PRV and explicitly excluded from Recovery/Readiness.
+- Adds deterministic tests for known vectors, pNN thresholds, gaps, rejected beats, device isolation and configuration validation.
 
 ## 0.10.1 (build 14)
 
 - Fixes Device Information Service value handling by parsing manufacturer/model/hardware/firmware strings in the CoreBluetooth value-update callback, after the characteristic read completes.
 - Keeps characteristic discovery limited to scheduling reads and subscriptions; it no longer references a value before one is received.
-
 
 ## 0.10.0 (build 13)
 
