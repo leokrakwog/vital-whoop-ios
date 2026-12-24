@@ -51,6 +51,7 @@ final class AppModel: ObservableObject {
     private var historicalSyncAccumulators: [String: Whoop5HistoricalSyncAccumulator] = [:]
     private var historicalIngestionTask: Task<Void, Never>?
     private var recentRRIntervals: [PhysiologicalSample] = []
+    private var rrSequenceTracker = RRIntervalSequenceTracker()
     private var persistenceTask: Task<Void, Never>?
     private var simulatorTask: Task<Void, Never>?
 
@@ -120,22 +121,14 @@ final class AppModel: ObservableObject {
             )
         ]
 
-        for (index, interval) in rrIntervalsMilliseconds.enumerated() {
-            let isPlausible = interval.isFinite && (300...2_000).contains(interval)
-            samples.append(
-                PhysiologicalSample(
-                    timestamp: timestamp,
-                    kind: .rrIntervalMilliseconds,
-                    value: interval,
-                    unit: "ms",
-                    origin: .whoop,
-                    quality: isPlausible ? .accepted : .rejected,
-                    deviceID: deviceID,
-                    sourceFrameID: frame.id,
-                    sequenceIndex: index
-                )
-            )
-        }
+        let rrSamples = rrSequenceTracker.makeSamples(
+            intervalsMilliseconds: rrIntervalsMilliseconds,
+            timestamp: timestamp,
+            deviceID: deviceID,
+            sourceFrameID: frame.id,
+            origin: .whoop
+        )
+        samples.append(contentsOf: rrSamples)
 
         recentRRIntervals.append(contentsOf: samples.filter { $0.kind == .rrIntervalMilliseconds })
         if recentRRIntervals.count > 5_000 {
@@ -380,6 +373,7 @@ final class AppModel: ObservableObject {
             let historicalCount = try await repository.historicalRecordCount()
             let recentSamples = try await repository.latestSamples(limit: 5_000, origin: .whoop)
             recentRRIntervals = recentSamples.filter { $0.kind == .rrIntervalMilliseconds }
+            rrSequenceTracker.restore(from: recentRRIntervals)
             updateShortTermHRV()
             storedSampleCount = sampleCount
             storedRawFrameCount = rawCount

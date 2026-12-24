@@ -169,3 +169,12 @@ References:
 - Kubios HRV User's Guide 3.2, section 3.2, Artefact correction algorithms: https://www.kubios.com/downloads/Kubios_HRV_Users_Guide_3_2_0.pdf
 - Guidelines for rigor and reproducibility of heart rate variability within human cardiovascular research (2026): https://journals.physiology.org/doi/full/10.1152/ajpheart.00041.2026
 - Task Force of the European Society of Cardiology and the North American Society of Pacing and Electrophysiology, Heart rate variability: standards of measurement, physiological interpretation and clinical use: https://www.ahajournals.org/doi/10.1161/01.CIR.93.5.1043
+
+
+## RR sample ordering across packet boundaries — 2026-12-24
+
+The live ingestion path previously assigned RR sequence indices from zero for every notification. Packet-40 samples share one packet timestamp, and the published WHOOP 5/MG layout documents the adjacent 16-bit time field as unresolved; it does not provide an independently validated timestamp for every RR interval. Consequently, multiple packets emitted within the same Unix second could have tied timestamps and repeated local indices, leaving sorting order ambiguous.
+
+VITAL now assigns a monotonically increasing `sequenceIndex` per device across incoming packets and restores each device's high-water mark from persisted SQLite samples. Rejected/implausible intervals still consume a position so they remain explicit adjacency breaks. This preserves observed packet arrival order where packet timestamps tie; it does not create per-beat timestamps, interpret the unresolved subsecond field, infer missing beats, or identify/correct ectopic beats.
+
+Protocol reference boundary: [NOOP WHOOP 5/MG sensor protocol](https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md), whose packet-40 section explicitly leaves the additional time field's scale and epoch coupling unresolved.

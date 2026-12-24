@@ -477,6 +477,112 @@ final class HRVWindowAnalyzerTests: XCTestCase {
     }
 }
 
+final class RRIntervalSequenceTrackerTests: XCTestCase {
+    func testIndicesContinueAcrossPacketsWithTheSameTimestamp() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let first = tracker.makeSamples(
+            intervalsMilliseconds: [800, 810],
+            timestamp: timestamp,
+            deviceID: "strap-A",
+            sourceFrameID: UUID()
+        )
+        let second = tracker.makeSamples(
+            intervalsMilliseconds: [820, 830],
+            timestamp: timestamp,
+            deviceID: "strap-A",
+            sourceFrameID: UUID()
+        )
+
+        XCTAssertEqual(first.map { $0.sequenceIndex ?? -1 }, [0, 1])
+        XCTAssertEqual(second.map { $0.sequenceIndex ?? -1 }, [2, 3])
+        XCTAssertTrue((first + second).allSatisfy { $0.timestamp == timestamp })
+    }
+
+    func testSequenceIndicesAreIndependentPerDevice() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let strapAFirst = tracker.makeSamples(
+            intervalsMilliseconds: [800, 810], timestamp: timestamp, deviceID: "strap-A"
+        )
+        let strapBFirst = tracker.makeSamples(
+            intervalsMilliseconds: [900, 910], timestamp: timestamp, deviceID: "strap-B"
+        )
+        let strapASecond = tracker.makeSamples(
+            intervalsMilliseconds: [820], timestamp: timestamp, deviceID: "strap-A"
+        )
+
+        XCTAssertEqual(strapAFirst.map { $0.sequenceIndex ?? -1 }, [0, 1])
+        XCTAssertEqual(strapBFirst.map { $0.sequenceIndex ?? -1 }, [0, 1])
+        XCTAssertEqual(strapASecond.first?.sequenceIndex, 2)
+    }
+
+    func testRestoreResumesAfterHighestPersistedIndexAndKeepsHighWaterMark() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let stored = [
+            PhysiologicalSample(
+                timestamp: timestamp, kind: .rrIntervalMilliseconds, value: 800, unit: "ms",
+                origin: .whoop, quality: .accepted, deviceID: "strap-A", sequenceIndex: 2
+            ),
+            PhysiologicalSample(
+                timestamp: timestamp, kind: .rrIntervalMilliseconds, value: 900, unit: "ms",
+                origin: .whoop, quality: .accepted, deviceID: "strap-B", sequenceIndex: 10
+            )
+        ]
+
+        tracker.restore(from: stored)
+        tracker.restore(from: Array(stored.prefix(1)))
+
+        let strapA = tracker.makeSamples(intervalsMilliseconds: [810], timestamp: timestamp, deviceID: "strap-A")
+        let strapB = tracker.makeSamples(intervalsMilliseconds: [910], timestamp: timestamp, deviceID: "strap-B")
+
+        XCTAssertEqual(strapA.first?.sequenceIndex, 3)
+        XCTAssertEqual(strapB.first?.sequenceIndex, 11)
+    }
+
+    func testAnalyzerRetainsPacketArrivalOrderForSameSecondRRValues() {
+        var tracker = RRIntervalSequenceTracker()
+        let timestamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let values = (0..<30).map { $0.isMultiple(of: 2) ? 800.0 : 810.0 }
+
+        let firstPacket = tracker.makeSamples(
+            intervalsMilliseconds: Array(values[..<15]),
+            timestamp: timestamp,
+            deviceID: "strap-A"
+        )
+        let secondPacket = tracker.makeSamples(
+            intervalsMilliseconds: Array(values[15...]),
+            timestamp: timestamp,
+            deviceID: "strap-A"
+        )
+
+        // Deliberately reverse input arrival in memory: the persisted sequence index
+        // must reconstruct the original order when timestamps tie at whole seconds.
+        let result = HRVWindowAnalyzer.analyze(
+            samples: Array(secondPacket.reversed()) + Array(firstPacket.reversed())
+        )
+
+        XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+        XCTAssertEqual(result?.intervalCount, 30)
+        XCTAssertEqual(result?.successivePairCount, 29)
+    }
+
+    func testRejectedIntervalsStillConsumeTheirSequencePosition() {
+        var tracker = RRIntervalSequenceTracker()
+        let samples = tracker.makeSamples(
+            intervalsMilliseconds: [800, 3_000, 810],
+            timestamp: Date(timeIntervalSince1970: 1_700_000_000),
+            deviceID: "strap-A"
+        )
+
+        XCTAssertEqual(samples.map { $0.sequenceIndex ?? -1 }, [0, 1, 2])
+        XCTAssertEqual(samples.map(\.quality), [.accepted, .rejected, .accepted])
+    }
+}
+
 final class HRVTimeDomainAnalyzerTests: XCTestCase {
     private func makeSamples(
         count: Int,

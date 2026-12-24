@@ -61,6 +61,7 @@
 - [x] Add a non-correcting local-median RR outlier screen with continuity segmentation, transparent candidate counts and synthetic tests; it does not identify ectopy or feed readiness.
 - [ ] HRV quality and ectopic-beat handling; compare independent implementations.
 - [x] Personal baseline coverage by metric over completed days, with minimum seven-day threshold and transparent 7/14/21-day confidence tiers; confidence describes sample coverage, not clinical accuracy.
+- [x] Preserve monotonically increasing per-device RR sample order across packet boundaries and same-second timestamps; restore sequence high-water marks from persisted samples without inferring beat timestamps.
 - [ ] HRV analysis windows from contiguous validated RR series.
 - [ ] Sleep-window detection and sleep staging only after required accelerometer/HR features are validated.
 - [ ] RHR, respiratory rate and stress calculations with method citations and quality flags.

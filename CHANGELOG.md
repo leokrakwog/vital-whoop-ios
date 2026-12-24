@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.4 (build 27)
+
+- Assigns monotonically increasing RR sample sequence indices per device across packet boundaries, so packets sharing a whole-second timestamp retain their receive order.
+- Restores per-device sequence high-water marks from SQLite samples on launch and archive import; rejected intervals still occupy a sequence position and break adjacency.
+- Adds deterministic tests for same-timestamp multi-packet ordering, per-device isolation, persisted-index restoration and rejected-interval positioning.
+- Does not infer per-beat timestamps from the unresolved packet subsecond field, synthesize missing intervals or perform ectopic correction.
+
 ## 0.16.3 (build 26)
 
 - Adds per-metric rolling 28-day personal-baseline coverage in Trends.
