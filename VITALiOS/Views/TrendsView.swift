@@ -128,14 +128,52 @@ struct TrendsView: View {
                             .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
-                        SectionHeading(title: "Baseline personale")
-                        Text("VITAL userà una finestra mobile (inizialmente 28 giorni), con requisiti minimi di campionamento e indicazione esplicita della confidenza. Durante la calibrazione eviteremo di mostrare conclusioni troppo sicure.")
-                            .font(.system(size: 13)).foregroundStyle(VITALTheme.muted)
+                        SectionHeading(
+                            title: "Baseline personale",
+                            subtitle: "Finestra mobile · ultimi 28 giorni completati"
+                        )
+                        let coverage = BaselineCalculator.assess(
+                            from: model.history,
+                            endingBefore: .now
+                        )
+                        baselineCoverageRow(title: "HRV · RMSSD", coverage: coverage.hrvRMSSD)
+                        baselineCoverageRow(title: "FC a riposo", coverage: coverage.restingHeartRate)
+                        baselineCoverageRow(title: "Frequenza respiratoria", coverage: coverage.respiratoryRate)
+                        Text("Ogni metrica usa soltanto giornate reali e valide. Servono almeno 7 giorni per costruire una baseline; 14 e 21 giorni aumentano il livello di confidenza dichiarato. La confidenza descrive la copertura, non la precisione clinica del sensore.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
                     }
                 }
                 .padding(18)
             }
         }
+    }
+
+    private func baselineCoverageRow(title: String, coverage: MetricBaselineCoverage) -> some View {
+        let status = coverage.isReady
+            ? "\(coverage.sampleCount)/\(coverage.windowDays) giorni · baseline disponibile"
+            : "\(coverage.sampleCount)/\(coverage.windowDays) giorni · ne servono almeno 7"
+        let confidenceLabel: String
+        switch coverage.confidence {
+        case .low: confidenceLabel = "Iniziale"
+        case .medium: confidenceLabel = "Media"
+        case .high: confidenceLabel = "Alta"
+        }
+
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                Text(status)
+                    .font(.system(size: 10))
+                    .foregroundStyle(VITALTheme.muted)
+            }
+            Spacer()
+            Text(coverage.isReady ? confidenceLabel : "Calibrazione")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(coverage.isReady ? VITALTheme.accent : VITALTheme.warning)
+        }
+        .padding(.vertical, 5)
     }
 
     private func timeDomainMetric(title: String, value: String, unit: String) -> some View {

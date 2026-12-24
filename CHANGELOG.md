@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.3 (build 26)
+
+- Adds per-metric rolling 28-day personal-baseline coverage in Trends.
+- Counts completed real-data days once per metric, excluding demo data, incomplete current day, invalid values and duplicate days.
+- Requires seven valid days before a baseline is considered available; reports initial, medium and high coverage tiers at 7, 14 and 21 days.
+- Explicitly describes confidence as sample coverage, not clinical certainty or sensor accuracy.
+- Adds deterministic tests for thresholds, metric independence, duplicate-day handling and exclusion rules.
+
+
 ## 0.16.2 (build 25)
 
 - Adds a conservative, non-correcting local-median RR anomaly screen with gap/rejection segmentation and transparent assessment counts.

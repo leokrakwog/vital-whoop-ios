@@ -60,7 +60,7 @@
 - [x] Five-minute RR time-domain metrics (RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR) with one-device isolation, coverage and quality gates; PPG-derived PRV remains separate from readiness.
 - [x] Add a non-correcting local-median RR outlier screen with continuity segmentation, transparent candidate counts and synthetic tests; it does not identify ectopy or feed readiness.
 - [ ] HRV quality and ectopic-beat handling; compare independent implementations.
-- [ ] Personal baselines with minimum sample thresholds and confidence.
+- [x] Personal baseline coverage by metric over completed days, with minimum seven-day threshold and transparent 7/14/21-day confidence tiers; confidence describes sample coverage, not clinical accuracy.
 - [ ] HRV analysis windows from contiguous validated RR series.
 - [ ] Sleep-window detection and sleep staging only after required accelerometer/HR features are validated.
 - [ ] RHR, respiratory rate and stress calculations with method citations and quality flags.
