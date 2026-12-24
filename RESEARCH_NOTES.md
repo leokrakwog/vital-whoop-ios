@@ -178,3 +178,10 @@ The live ingestion path previously assigned RR sequence indices from zero for ev
 VITAL now assigns a monotonically increasing `sequenceIndex` per device across incoming packets and restores each device's high-water mark from persisted SQLite samples. Rejected/implausible intervals still consume a position so they remain explicit adjacency breaks. This preserves observed packet arrival order where packet timestamps tie; it does not create per-beat timestamps, interpret the unresolved subsecond field, infer missing beats, or identify/correct ectopic beats.
 
 Protocol reference boundary: [NOOP WHOOP 5/MG sensor protocol](https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md), whose packet-40 section explicitly leaves the additional time field's scale and epoch coupling unresolved.
+
+
+## Portable personal settings — 2026-12-24
+
+VITAL 0.16.5 upgrades its portable archive schema to version 3 and includes the personal maximum-heart-rate value used by the Edwards-style load analyzer, but only when the saved value is in the accepted 100–240 bpm range. Import validates this field and applies it only when the destination device has no valid local value; a valid destination preference takes precedence. Version-1 and version-2 backups remain importable without settings and do not clear local preferences.
+
+Bluetooth peripheral identifiers and pairing preferences are intentionally excluded from portable backups. The archive is a portable data/settings backup, not a device-pairing clone.

@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.16.4 (build 27)
+## Current milestone — 0.16.5 (build 28)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -33,7 +33,8 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - See `docs/WHOOP_HISTORICAL_SYNC.md` for the protocol flow, safety conditions and open-source research references. No trim, force-read-pointer or erase commands are included.
 - Rolling short-term RMSSD analysis over accepted RR samples, with strict continuity and quality checks; it is not treated as nightly HRV.
 - Five-minute time-domain PRV analysis over one device's accepted RR stream; metrics are shown separately from readiness and clearly labelled as PPG-derived PRV rather than ECG-HRV. The metrics retain RR terminology until ectopic correction is implemented.
-- Portable JSON archive export and restore for persistent snapshots, physiological samples and raw BLE payloads, with iOS share/save/file-import actions. Imports deduplicate by day key and record UUID, preserving existing local data.
+- Portable JSON archive export and restore for persistent snapshots, physiological samples and raw BLE payloads, with iOS share/save/file-import actions.
+- Version-3 backups also include the validated personal maximum-heart-rate setting; schema-1/2 archives remain importable, and a valid local setting is never overwritten by an imported preference. Bluetooth pairing identifiers are intentionally excluded. Imports deduplicate by day key and record UUID, preserving existing local data.
 - Edwards-style cardiovascular load calculated from real HR samples only when a minute has at least 45 seconds of accepted coverage and no gap longer than five seconds.
 - User-configurable maximum heart rate; no age-based formula is assumed. The Edwards result is separate from WHOOP Strain.
 - Five-second coalescing for local database writes.

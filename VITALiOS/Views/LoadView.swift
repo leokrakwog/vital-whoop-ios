@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LoadView: View {
     @EnvironmentObject private var model: AppModel
-    @AppStorage("vital.profile.maxHeartRateBPM") private var savedMaximumHeartRateBPM = 0
+    @AppStorage(VITALPreferenceKeys.maximumHeartRateBPM) private var savedMaximumHeartRateBPM = 0
     @State private var maximumHeartRateInput = ""
     @State private var profileMessage = "Non viene applicata una formula basata sull'età: inserisci un valore misurato o noto."
 

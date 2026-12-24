@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.5 (build 28)
+
+- Upgrades portable backup archives to schema version 3 and includes the validated personal maximum-heart-rate setting.
+- Continues to import schema-version 1 and 2 archives without settings; missing preference data leaves local settings unchanged.
+- Restores an archived maximum HR only when the device has no valid local value, and validates imported values to 100–240 bpm.
+- Deliberately excludes Bluetooth peripheral identifiers and pairing preferences from portable backups.
+- Adds compatibility, validation, round-trip and non-overwrite policy tests.
+
+
 ## 0.16.4 (build 27)
 
 - Assigns monotonically increasing RR sample sequence indices per device across packet boundaries, so packets sharing a whole-second timestamp retain their receive order.

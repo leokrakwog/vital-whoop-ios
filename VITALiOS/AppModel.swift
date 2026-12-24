@@ -544,9 +544,32 @@ final class AppModel: ObservableObject {
             let data = try Data(contentsOf: url)
             let archive = try VITALDataArchive.decodeJSON(data)
             let summary = try await repository.importArchive(archive)
+            // Restore a backed-up personal setting only when there is no valid local
+            // value. An archive must never silently replace a user's current preference.
+            let currentMaximumHeartRate = UserDefaults.standard.integer(
+                forKey: VITALPreferenceKeys.maximumHeartRateBPM
+            )
+            let restoredMaximumHeartRate = archive.userSettings?.maximumHeartRateToRestore(
+                existingValue: currentMaximumHeartRate
+            )
+            if let restoredMaximumHeartRate {
+                UserDefaults.standard.set(
+                    restoredMaximumHeartRate,
+                    forKey: VITALPreferenceKeys.maximumHeartRateBPM
+                )
+            }
+
             await restoreStoredData()
 
-            archiveImportStatus = "Ripristino completato · \(summary.snapshotsAdded) giornate · \(summary.samplesAdded) campioni · \(summary.rawFramesAdded) frame · \(summary.historicalRecordsAdded) record storici nuovi. I duplicati e le giornate già presenti sono stati conservati."
+            let settingsMessage: String
+            if let restoredMaximumHeartRate {
+                settingsMessage = "FC massima personale ripristinata: \(restoredMaximumHeartRate) bpm"
+            } else if (100...240).contains(currentMaximumHeartRate) {
+                settingsMessage = "FC massima locale conservata"
+            } else {
+                settingsMessage = "nessuna FC massima valida da ripristinare"
+            }
+            archiveImportStatus = "Ripristino completato · \(summary.snapshotsAdded) giornate · \(summary.samplesAdded) campioni · \(summary.rawFramesAdded) frame · \(summary.historicalRecordsAdded) record storici nuovi · \(settingsMessage). I record già presenti non sono stati sovrascritti."
         } catch {
             archiveImportStatus = "Importazione non riuscita: \(error.localizedDescription)"
         }
@@ -650,12 +673,20 @@ final class AppModel: ObservableObject {
                 .filter { $0.origin.isPersistableUserData }
             let historicalRecords = try await repository.historicalRecords(limit: 50_000)
 
+            let maximumHeartRate = UserDefaults.standard.integer(
+                forKey: VITALPreferenceKeys.maximumHeartRateBPM
+            )
+            let userSettings = (100...240).contains(maximumHeartRate)
+                ? VITALUserSettings(maximumHeartRateBPM: maximumHeartRate)
+                : nil
+
             let archive = VITALDataArchive(
                 appVersion: Self.archiveAppVersion,
                 snapshots: snapshots,
                 samples: samples,
                 rawFrames: frames,
-                historicalRecords: historicalRecords
+                historicalRecords: historicalRecords,
+                userSettings: userSettings
             )
             let data = try archive.jsonData()
             let filename = "VITAL-export-\(Int(Date.now.timeIntervalSince1970)).json"

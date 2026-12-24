@@ -71,7 +71,7 @@
 ## Milestone 4 — product polish
 - [x] Validated JSON archive import with SQLite deduplication and preservation of existing daily snapshots.
 - [x] Versioned JSON export for snapshots, physiological samples and original BLE payloads; demo and simulated data excluded.
-- [ ] Persist and migrate user settings and data safely.
+- [x] Version portable personal settings with the data archive; validate the maximum-HR value, preserve existing valid local settings on restore, and retain schema-1/2 import compatibility. Bluetooth pairing identifiers remain local.
 - [ ] Import Apple Health/CSV where technically and legally appropriate.
 - [ ] Export user data in documented formats.
 - [ ] Accessibility, localization, battery use and background BLE investigation.

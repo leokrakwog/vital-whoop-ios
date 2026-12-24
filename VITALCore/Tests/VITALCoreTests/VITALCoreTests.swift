@@ -1444,13 +1444,15 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
     func testArchiveRoundTripsAndDeduplicatesHistoricalRecords() async throws {
         let record = try makeStoredRecord()
         let archive = VITALDataArchive(
-            appVersion: "0.15.1 (build 20)", snapshots: [], samples: [],
-            rawFrames: [], historicalRecords: [record]
+            appVersion: "0.16.5 (build 28)", snapshots: [], samples: [],
+            rawFrames: [], historicalRecords: [record],
+            userSettings: VITALUserSettings(maximumHeartRateBPM: 188)
         )
         let decoded = try VITALDataArchive.decodeJSON(archive.jsonData())
-        XCTAssertEqual(decoded.schemaVersion, 2)
+        XCTAssertEqual(decoded.schemaVersion, 3)
         XCTAssertEqual(decoded.historicalRecords.count, 1)
         XCTAssertEqual(decoded.historicalRecords.first?.rawFrame, record.rawFrame)
+        XCTAssertEqual(decoded.userSettings?.maximumHeartRateBPM, 188)
 
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -1461,6 +1463,39 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         XCTAssertEqual(first.historicalRecordsAdded, 1)
         XCTAssertEqual(second.historicalRecordsAdded, 0)
         XCTAssertEqual(count, 1)
+    }
+
+    func testVersionTwoArchiveWithoutUserSettingsRemainsImportable() throws {
+        let legacy = """
+        {"archiveType":"vital-data-archive","schemaVersion":2,"appVersion":"0.16.0","exportedAt":"2026-12-22T00:00:00Z","snapshots":[],"samples":[],"rawFrames":[],"historicalRecords":[]}
+        """.data(using: .utf8)!
+        let archive = try VITALDataArchive.decodeJSON(legacy)
+        XCTAssertEqual(archive.schemaVersion, 2)
+        XCTAssertNil(archive.userSettings)
+    }
+
+    func testArchiveRejectsInvalidMaximumHeartRateSetting() {
+        let archive = VITALDataArchive(
+            appVersion: "test",
+            snapshots: [],
+            samples: [],
+            rawFrames: [],
+            userSettings: VITALUserSettings(maximumHeartRateBPM: 99)
+        )
+
+        XCTAssertThrowsError(try archive.validateForImport()) { error in
+            XCTAssertEqual(error as? VITALDataArchiveError, .invalidMaximumHeartRate(99))
+        }
+    }
+
+    func testArchivedMaximumHeartRateOnlyRestoresAnUnsetOrInvalidLocalValue() {
+        let settings = VITALUserSettings(maximumHeartRateBPM: 188)
+
+        XCTAssertEqual(settings.maximumHeartRateToRestore(existingValue: nil), 188)
+        XCTAssertEqual(settings.maximumHeartRateToRestore(existingValue: 0), 188)
+        XCTAssertEqual(settings.maximumHeartRateToRestore(existingValue: 250), 188)
+        XCTAssertNil(settings.maximumHeartRateToRestore(existingValue: 185))
+        XCTAssertNil(VITALUserSettings().maximumHeartRateToRestore(existingValue: nil))
     }
 
     func testVersionOneArchiveWithoutHistoricalRecordsRemainsImportable() throws {

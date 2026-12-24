@@ -318,7 +318,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Esportazione dati",
-                            subtitle: "Crea un archivio JSON locale con snapshot, campioni, payload BLE e record storici decodificati."
+                            subtitle: "Crea un backup locale con snapshot, campioni, payload BLE, record storici e impostazioni personali supportate."
                         )
                         Button {
                             Task { await model.prepareDataExport() }
@@ -371,7 +371,7 @@ struct DeviceView: View {
                         Text(model.archiveImportStatus)
                             .font(.system(size: 11))
                             .foregroundStyle(VITALTheme.muted)
-                        Text("I payload binari sono inclusi come Base64. L'archivio include al massimo gli ultimi 50.000 campioni, frame raw e record storici.")
+                        Text("I payload binari sono inclusi come Base64. Il backup include al massimo gli ultimi 50.000 campioni, frame raw e record storici, oltre alla FC massima personale valida. In importazione le impostazioni del backup vengono applicate soltanto se sul dispositivo non esiste già un valore locale valido; gli identificativi Bluetooth restano esclusi.")
                             .font(.system(size: 10))
                             .foregroundStyle(VITALTheme.muted)
                     }
