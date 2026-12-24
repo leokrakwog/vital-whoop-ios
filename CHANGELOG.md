@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.6 (build 29)
+
+- Adds Poincaré SD1 and SD2 axes and the SD1/SD2 ratio to the five-minute RR-derived PRV analysis.
+- Calculates both axes from the exact same accepted successive RR pairs as the other time-domain metrics; rejected intervals and gaps above five seconds still break adjacency.
+- Shows SD2 and SD1/SD2 in Trends; SD1 remains available in the result model but is not duplicated as a separate card because of its close mathematical relationship to RMSSD.
+- Leaves all Poincaré outputs outside Recovery/Readiness and does not add ectopic-beat correction or ECG-HRV claims.
+- Adds an independent reference-formula test for both rotated axes, the ratio and adjacency-break behavior.
+
+
 ## 0.16.5 (build 28)
 
 - Upgrades portable backup archives to schema version 3 and includes the validated personal maximum-heart-rate setting.

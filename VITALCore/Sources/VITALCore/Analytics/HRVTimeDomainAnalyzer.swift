@@ -14,6 +14,10 @@ public struct HRVTimeDomainResult: Codable, Sendable, Equatable {
     public let medianRRMilliseconds: Double
     public let sdrrMilliseconds: Double
     public let rmssdMilliseconds: Double
+    /// Poincaré ellipse axes calculated from the same accepted successive RR pairs.
+    public let sd1Milliseconds: Double
+    public let sd2Milliseconds: Double
+    public let sd1Sd2Ratio: Double?
     public let pRR20Percent: Double
     public let pRR50Percent: Double
     public let coefficientOfVariationPercent: Double
@@ -80,8 +84,10 @@ public enum HRVTimeDomainAnalyzer {
 
         var acceptedIntervals: [Double] = []
         var successiveDifferences: [Double] = []
+        var successivePairSums: [Double] = []
         acceptedIntervals.reserveCapacity(window.count)
         successiveDifferences.reserveCapacity(window.count)
+        successivePairSums.reserveCapacity(window.count)
 
         var rejectedCount = 0
         var previousAccepted: PhysiologicalSample?
@@ -110,6 +116,7 @@ public enum HRVTimeDomainAnalyzer {
                 let gap = sample.timestamp.timeIntervalSince(previousAccepted.timestamp)
                 if gap >= 0, gap <= maximumGapSeconds {
                     successiveDifferences.append(sample.value - previousAccepted.value)
+                    successivePairSums.append(sample.value + previousAccepted.value)
                 }
             }
             previousAccepted = sample
@@ -152,6 +159,16 @@ public enum HRVTimeDomainAnalyzer {
         let pRR20 = Double(successiveDifferences.filter { abs($0) > 20 }.count) / pairCount * 100
         let pRR50 = Double(successiveDifferences.filter { abs($0) > 50 }.count) / pairCount * 100
 
+        // Poincaré coordinates are rotated onto the perpendicular and identity axes.
+        // The SD is the sample standard deviation, matching the published definitions.
+        let rootTwo = sqrt(2.0)
+        guard let sd1 = sampleStandardDeviation(of: successiveDifferences.map { $0 / rootTwo }),
+              let sd2 = sampleStandardDeviation(of: successivePairSums.map { $0 / rootTwo }) else {
+            return nil
+        }
+        let sd1Sd2Ratio = sd2 > 0 ? sd1 / sd2 : nil
+        if let sd1Sd2Ratio, !sd1Sd2Ratio.isFinite { return nil }
+
         let sortedIntervals = acceptedIntervals.sorted()
         let midpoint = sortedIntervals.count / 2
         let median: Double
@@ -162,7 +179,8 @@ public enum HRVTimeDomainAnalyzer {
         }
 
         let coefficientOfVariation = sdrr / mean * 100
-        let values = [sdrr, rmssd, pRR20, pRR50, median, coefficientOfVariation]
+        var values = [sdrr, rmssd, sd1, sd2, pRR20, pRR50, median, coefficientOfVariation]
+        if let sd1Sd2Ratio { values.append(sd1Sd2Ratio) }
         guard values.allSatisfy(\.isFinite) else { return nil }
 
         return HRVTimeDomainResult(
@@ -170,6 +188,9 @@ public enum HRVTimeDomainAnalyzer {
             medianRRMilliseconds: median,
             sdrrMilliseconds: sdrr,
             rmssdMilliseconds: rmssd,
+            sd1Milliseconds: sd1,
+            sd2Milliseconds: sd2,
+            sd1Sd2Ratio: sd1Sd2Ratio,
             pRR20Percent: pRR20,
             pRR50Percent: pRR50,
             coefficientOfVariationPercent: coefficientOfVariation,
@@ -181,5 +202,17 @@ public enum HRVTimeDomainAnalyzer {
             windowDurationSeconds: duration,
             acceptedFraction: acceptedFraction
         )
+    }
+
+    private static func sampleStandardDeviation(of values: [Double]) -> Double? {
+        guard values.count > 1, values.allSatisfy(\.isFinite) else { return nil }
+        let mean = values.reduce(0, +) / Double(values.count)
+        let variance = values.reduce(0.0) { partial, value in
+            let delta = value - mean
+            return partial + delta * delta
+        } / Double(values.count - 1)
+        guard variance.isFinite, variance >= 0 else { return nil }
+        let standardDeviation = sqrt(variance)
+        return standardDeviation.isFinite ? standardDeviation : nil
     }
 }

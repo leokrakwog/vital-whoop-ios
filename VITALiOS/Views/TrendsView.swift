@@ -93,11 +93,21 @@ struct TrendsView: View {
                                 value: model.fiveMinuteHRV.map { String(format: "%.2f", $0.coefficientOfVariationPercent) } ?? "—",
                                 unit: "%"
                             )
+                            timeDomainMetric(
+                                title: "Poincaré SD2",
+                                value: model.fiveMinuteHRV.map { String(format: "%.1f", $0.sd2Milliseconds) } ?? "—",
+                                unit: "ms"
+                            )
+                            timeDomainMetric(
+                                title: "SD1/SD2",
+                                value: model.fiveMinuteHRV.flatMap { $0.sd1Sd2Ratio.map { String(format: "%.2f", $0) } } ?? "—",
+                                unit: "×"
+                            )
                         }
                         Text(model.fiveMinuteHRVStatus)
                             .font(.system(size: 11))
                             .foregroundStyle(VITALTheme.muted)
-                        Text("PRV da intervalli periferici PPG, non HRV derivata da ECG. Non è ancora applicata la correzione degli ectopici; questa analisi non alimenta Recovery o Readiness e richiede validazione sul WHOOP 5.0 reale.")
+                        Text("PRV da intervalli periferici PPG, non HRV derivata da ECG. SD2 e SD1/SD2 derivano dalle coppie RR accettate e continue; SD1 è mantenuto internamente ma non ripetuto perché strettamente collegato a RMSSD. Non è applicata la correzione degli ectopici e queste metriche non alimentano Recovery o Readiness.")
                             .font(.system(size: 10))
                             .foregroundStyle(VITALTheme.muted)
                     }

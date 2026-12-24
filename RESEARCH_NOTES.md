@@ -185,3 +185,17 @@ Protocol reference boundary: [NOOP WHOOP 5/MG sensor protocol](https://github.co
 VITAL 0.16.5 upgrades its portable archive schema to version 3 and includes the personal maximum-heart-rate value used by the Edwards-style load analyzer, but only when the saved value is in the accepted 100–240 bpm range. Import validates this field and applies it only when the destination device has no valid local value; a valid destination preference takes precedence. Version-1 and version-2 backups remain importable without settings and do not clear local preferences.
 
 Bluetooth peripheral identifiers and pairing preferences are intentionally excluded from portable backups. The archive is a portable data/settings backup, not a device-pairing clone.
+
+
+## Poincaré PRV metrics — 2026-12-24
+
+VITAL 0.16.6 adds the Poincaré ellipse axes to its five-minute RR analysis. For the accepted successive pairs only, define (RR_x=[RR_1,\ldots,RR_{N-1}]) and (RR_y=[RR_2,\ldots,RR_N]). The rotated coordinates are ((RR_x-RR_y)/\sqrt{2}) and ((RR_x+RR_y)/\sqrt{2}); SD1 and SD2 are the sample standard deviations of those two coordinate series. The SD1/SD2 ratio is reported only when SD2 is greater than zero.
+
+The pair set is identical to that used by the existing RMSSD and pRR calculations: rejected/implausible intervals and gaps above the configured five-second limit break adjacency. The implementation uses the sample standard deviation (n−1), finite-value checks and no interpolation. SD1 is retained in the result model but is not displayed as a separate card because it is closely related to RMSSD; Trends displays SD2 and SD1/SD2.
+
+These are still wrist-PPG pulse-rate-variability estimates, not ECG-derived NN HRV. No ectopic-beat correction is performed, and these metrics do not feed nightly HRV, Readiness or Recovery. Synthetic reference-formula tests validate the implementation shape, not the physical WHOOP 5.0 sensor or firmware.
+
+References:
+- “The effectiveness of time domain and nonlinear heart rate variability metrics in ultra-short time series,” *Physiological Reports* (2023): https://journals.physiology.org/doi/full/10.14814/phy2.15863
+- NeuroKit2 HRV nonlinear documentation, including SD1/SD2 definitions and SD1's relationship to RMSSD: https://neuropsychology.github.io/NeuroKit/functions/hrv.html
+- NeuroKit2 independent implementation reference, with the successive-pair filtering and sample-standard-deviation calculations: https://github.com/neuropsychology/NeuroKit/blob/master/neurokit2/hrv/hrv_nonlinear.py

@@ -628,6 +628,39 @@ final class HRVTimeDomainAnalyzerTests: XCTestCase {
         XCTAssertGreaterThan(result?.coefficientOfVariationPercent ?? 0, 0)
     }
 
+    func testPoincareAxesMatchRotatedSuccessiveRRPairCoordinates() {
+        let pattern = [800.0, 810, 790, 820, 780, 830]
+        let samples = makeSamples(count: 300) { index in
+            pattern[index % pattern.count]
+        }
+
+        let result = HRVTimeDomainAnalyzer.analyze(samples: samples)
+        let intervals = samples.map(\.value)
+        let differenceCoordinates = zip(intervals, intervals.dropFirst()).map { previous, current in
+            (previous - current) / sqrt(2.0)
+        }
+        let identityCoordinates = zip(intervals, intervals.dropFirst()).map { previous, current in
+            (previous + current) / sqrt(2.0)
+        }
+
+        func referenceSampleSD(_ values: [Double]) -> Double {
+            let mean = values.reduce(0, +) / Double(values.count)
+            let variance = values.reduce(0.0) { partial, value in
+                let delta = value - mean
+                return partial + delta * delta
+            } / Double(values.count - 1)
+            return sqrt(variance)
+        }
+
+        let expectedSD1 = referenceSampleSD(differenceCoordinates)
+        let expectedSD2 = referenceSampleSD(identityCoordinates)
+
+        XCTAssertEqual(result?.sd1Milliseconds ?? 0, expectedSD1, accuracy: 0.0001)
+        XCTAssertEqual(result?.sd2Milliseconds ?? 0, expectedSD2, accuracy: 0.0001)
+        XCTAssertEqual(result?.sd1Sd2Ratio ?? 0, expectedSD1 / expectedSD2, accuracy: 0.0001)
+        XCTAssertEqual(result?.successivePairCount, 299)
+    }
+
     func testCalculatesPRR20AndPRR50FromSuccessiveDifferences() {
         let samples = makeSamples(count: 300) { index in
             index.isMultiple(of: 2) ? 800 : 870
@@ -654,6 +687,9 @@ final class HRVTimeDomainAnalyzerTests: XCTestCase {
         XCTAssertEqual(result?.rejectedIntervalCount, 1)
         XCTAssertEqual(result?.successivePairCount, 297)
         XCTAssertEqual(result?.rmssdMilliseconds ?? 0, 10, accuracy: 0.001)
+        XCTAssertGreaterThan(result?.sd1Milliseconds ?? 0, 0)
+        XCTAssertEqual(result?.sd2Milliseconds ?? -1, 0, accuracy: 0.001)
+        XCTAssertNil(result?.sd1Sd2Ratio)
     }
 
     func testRequiresAtLeastFourMinutesOfObservedCoverage() {
