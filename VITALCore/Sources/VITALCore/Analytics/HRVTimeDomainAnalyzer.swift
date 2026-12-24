@@ -204,13 +204,25 @@ public enum HRVTimeDomainAnalyzer {
         )
     }
 
+    /// Welford's online sample variance avoids manufacturing a tiny non-zero SD
+    /// when every transformed coordinate is exactly constant (for example SD2=0).
     private static func sampleStandardDeviation(of values: [Double]) -> Double? {
         guard values.count > 1, values.allSatisfy(\.isFinite) else { return nil }
-        let mean = values.reduce(0, +) / Double(values.count)
-        let variance = values.reduce(0.0) { partial, value in
+
+        var count = 0
+        var mean = 0.0
+        var sumSquaredDeviations = 0.0
+
+        for value in values {
+            count += 1
             let delta = value - mean
-            return partial + delta * delta
-        } / Double(values.count - 1)
+            mean += delta / Double(count)
+            let deltaAfterUpdate = value - mean
+            sumSquaredDeviations += delta * deltaAfterUpdate
+            guard mean.isFinite, sumSquaredDeviations.isFinite else { return nil }
+        }
+
+        let variance = sumSquaredDeviations / Double(count - 1)
         guard variance.isFinite, variance >= 0 else { return nil }
         let standardDeviation = sqrt(variance)
         return standardDeviation.isFinite ? standardDeviation : nil
