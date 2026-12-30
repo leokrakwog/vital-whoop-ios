@@ -981,7 +981,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         )
                         switch record.payload {
                         case .r18(let summary):
-                            latestWhoopFrameSummary = "Storico R18 · \(recordID) · HR \(summary.heartRateBPM) bpm · \(summary.rrRawWords.count) RR raw"
+                            latestWhoopFrameSummary = "Storico R18 · \(recordID) · campo HR \(summary.heartRateBPM) · \(summary.rrRawWords.count) RR raw"
                         case .r20(let blocks):
                             let sampleCount = blocks.reduce(0) { $0 + $1.samplesA.count + $1.samplesB.count }
                             latestWhoopFrameSummary = "Storico R20 · \(recordID) · 5 blocchi · \(sampleCount) codici ottici raw"
