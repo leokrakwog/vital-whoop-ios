@@ -1540,7 +1540,7 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         XCTAssertEqual(records.first?.characteristicUUID, source.characteristicUUID)
         XCTAssertEqual(records.first?.decoderVersion, 2)
         XCTAssertEqual(records.first?.recordIndex, 1_234)
-        guard case .r18(let summary) = records.first?.payload else {
+        guard let stored = records.first, case .r18(let summary) = stored.payload else {
             return XCTFail("Expected persisted R18 decoding")
         }
         XCTAssertEqual(summary.heartRateBPM, 71)
