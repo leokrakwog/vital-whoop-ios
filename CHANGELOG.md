@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.12 (build 35)
+
+- Records the larger physical WHOOP 5.0 / firmware 50.44.1.0 capture: 1,130 structurally matching R18 records, 18 R26 records and 59 distinct type-49 control events (each exported twice).
+- Adds regression tests proving the exact firmware policy decodes the observed R18 envelope while retaining the observed R26 layout and wrong-marker R18 frames as opaque.
+- Keeps candidate R18 HR/RR/quality fields diagnostic-only; no unvalidated RR semantics are connected to physiological analytics.
+
 ## 0.16.11 (build 34)
 
 - Keep the last successful SQLite commit status visible while incoming BLE events are coalesced for the next write, preventing the Device screen from flickering between queued and updated during normal live acquisition.
