@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.15 (build 38)
+
+- Preserves the complete WHOOP 5 R18 band-state byte at frame offset 81 and exposes its currently documented subfields as raw diagnostics.
+- Adds a Sleep-screen coverage panel for coarse band states (wake/still/asleep/up), the raw on-wrist validity flag coverage and the time span represented by synced R18 records.
+- The band state is not REM/light/deep sleep, creates no sleep session and does not feed sleep duration or Readiness.
+- Bumps the R18 decoder version to 4 and re-reads older stored R18 frames from immutable raw bytes on the exact 50.44.1.0 / WG50_r45 profile, so corrected RR milliseconds and the new byte are available without another transfer.
+- Adds regression tests for parsing and coverage counts; refreshes diagnostics after database restore, durable history chunks and re-decode.
+
 ## 0.16.14 (build 37)
 
 - Corrects WHOOP 5 type-40 and R18 RR conversion: interval words are already milliseconds and are no longer scaled by 1000/1024. The decoder version is bumped so already-downloaded R18 rows are re-read from their original raw frames.

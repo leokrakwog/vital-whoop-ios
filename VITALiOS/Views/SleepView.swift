@@ -18,6 +18,7 @@ struct SleepView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     screenTitle
                     durationPanel
+                    bandStatePanel
                     architecturePanel
                     methodologyPanel
                 }
@@ -54,6 +55,46 @@ struct SleepView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(VITALTheme.muted)
         }
+    }
+
+    private var bandStatePanel: some View {
+        Panel {
+            SectionHeading(title: "Segnale di sonno del cinturino",
+                           subtitle: "WHOOP 5 · byte di stato R18 · diagnostica")
+            if let diagnostics = model.whoopBandStateDiagnostics {
+                Text("\\(diagnostics.recordCount) record R18 analizzati")
+                    .font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 0) {
+                    bandStateValue("Wake", count: diagnostics.wakeCount)
+                    bandStateValue("Still", count: diagnostics.stillCount)
+                    bandStateValue("Asleep", count: diagnostics.asleepCount)
+                    bandStateValue("Up", count: diagnostics.upCount)
+                }
+                Text("Flag on-wrist/validità non-zero: \\(diagnostics.nonzeroOnWristValidityCount) campioni. I codici restano grezzi: non deduciamo da questo flag se il cinturino fosse indossato.")
+                    .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
+                if let first = diagnostics.firstSampleAt, let last = diagnostics.lastSampleAt {
+                    Text("Intervallo registrato: \\(first.formatted(date: .abbreviated, time: .shortened)) – \\(last.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
+                }
+                if !diagnostics.hasAsleepSamples {
+                    Text("In questo archivio non risultano campioni R18 con stato “asleep”. Questo non dimostra che il cinturino non abbia mai registrato il sonno: indica soltanto che i campioni sincronizzati finora non lo contengono.")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(VITALTheme.warning)
+                }
+                Text("Wake / Still / Asleep / Up è lo stato sintetico del cinturino, non una classificazione REM, leggero o profondo. Non alimenta ancora durata del sonno o Readiness.")
+                    .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
+            } else {
+                Text("Nessun record WHOOP 5 R18 con byte di stato disponibile. La sezione si popolerà quando lo storico verrà sincronizzato.")
+                    .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
+            }
+        }
+    }
+
+    private func bandStateValue(_ title: String, count: Int) -> some View {
+        VStack(spacing: 3) {
+            Text("\\(count)").font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var architecturePanel: some View {

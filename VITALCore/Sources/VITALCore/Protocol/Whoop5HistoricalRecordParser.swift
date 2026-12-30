@@ -20,11 +20,39 @@ public struct Whoop5HistoricalRecordHeader: Codable, Sendable, Equatable {
     public let recordIndex: UInt32
     public let timestampSeconds: UInt32
 }
+/// WHOOP 5 R18 band byte at frame offset 81. Coarse diagnostic only, not sleep staging.
+public struct Whoop5R18BandState: Codable, Sendable, Equatable {
+    public let rawByte: UInt8
+    /// Bits 4–5: 0 wake / 1 still / 2 asleep / 3 up.
+    public var sleepStateRaw: UInt8 { (rawByte >> 4) & 0x03 }
+    /// Bits 0–1: on-wrist/validity code; individual meanings remain raw.
+    public var onWristValidityRaw: UInt8 { rawByte & 0x03 }
+    /// Bits 2–3: raw wake-quality code.
+    public var wakeQualityRaw: UInt8 { (rawByte >> 2) & 0x03 }
+    /// Bits 6–7: reserved/unknown in current captures.
+    public var reservedBitsRaw: UInt8 { (rawByte >> 6) & 0x03 }
+    public init(rawByte: UInt8) { self.rawByte = rawByte }
+}
+
 public struct Whoop5R18Summary: Codable, Sendable, Equatable {
     public let heartRateBPM: UInt8
     public let rrRawWords: [UInt16]
     public let rrIntervalsMilliseconds: [UInt32]
     public let qualityFlagsRaw: UInt8
+    public let bandState: Whoop5R18BandState?
+    public var bandSleepStateRaw: UInt8? { bandState?.sleepStateRaw }
+    public var onWristValidityRaw: UInt8? { bandState?.onWristValidityRaw }
+    public var wakeQualityRaw: UInt8? { bandState?.wakeQualityRaw }
+
+    public init(heartRateBPM: UInt8, rrRawWords: [UInt16],
+                rrIntervalsMilliseconds: [UInt32], qualityFlagsRaw: UInt8,
+                bandState: Whoop5R18BandState? = nil) {
+        self.heartRateBPM = heartRateBPM
+        self.rrRawWords = rrRawWords
+        self.rrIntervalsMilliseconds = rrIntervalsMilliseconds
+        self.qualityFlagsRaw = qualityFlagsRaw
+        self.bandState = bandState
+    }
 }
 public struct Whoop5R20OpticalBlock: Codable, Sendable, Equatable {
     public let validSampleCountPerSlot: UInt8
@@ -241,7 +269,10 @@ public enum Whoop5HistoricalRecordParser {
         }
         let words = (0..<count).map { u16(b, 24 + $0 * 2) }
         let ms = words.filter { $0 > 0 }.map { UInt32($0) }
-        return Whoop5R18Summary(heartRateBPM: b[22], rrRawWords: words, rrIntervalsMilliseconds: ms, qualityFlagsRaw: b[36])
+        return Whoop5R18Summary(
+            heartRateBPM: b[22], rrRawWords: words, rrIntervalsMilliseconds: ms,
+            qualityFlagsRaw: b[36], bandState: Whoop5R18BandState(rawByte: b[81])
+        )
     }
 
     private static func parseR20(_ b: [UInt8]) throws -> [Whoop5R20OpticalBlock] {

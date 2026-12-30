@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var storedSampleCount = 0
     @Published private(set) var storedRawFrameCount = 0
     @Published private(set) var storedHistoricalRecordCount = 0
+    @Published private(set) var whoopBandStateDiagnostics: Whoop5BandStateDiagnostics?
     @Published private(set) var shortTermHRV: HRVWindowResult?
     @Published private(set) var shortTermHRVStatus = "In attesa di almeno 30 intervalli RR validi."
     @Published private(set) var fiveMinuteHRV: HRVTimeDomainResult?
@@ -215,7 +216,7 @@ final class AppModel: ObservableObject {
 
     private func decoderVersion(for record: Whoop5HistoricalRecord) -> Int {
         if record.layout == 18, record.header != nil, case .r18 = record.payload {
-            return 3
+            return 4
         }
         return 1
     }
@@ -279,7 +280,7 @@ final class AppModel: ObservableObject {
 
             for existing in stored where
                 existing.layout == 18 &&
-                existing.decoderVersion < 3 &&
+                existing.decoderVersion < 4 &&
                 existing.serviceUUID.lowercased() == Whoop5GATTProfile.serviceUUID.lowercased() &&
                 notificationUUIDs.contains(existing.characteristicUUID.lowercased()) &&
                 existing.rawFrame.count == 124 {
@@ -297,7 +298,7 @@ final class AppModel: ObservableObject {
                             serviceUUID: existing.serviceUUID,
                             characteristicUUID: existing.characteristicUUID,
                             record: parsed,
-                            decoderVersion: 3
+                            decoderVersion: 4
                         )
                     )
                 } catch {
@@ -309,6 +310,7 @@ final class AppModel: ObservableObject {
             guard !updates.isEmpty else { return }
             try await repository.updateDecodedHistoricalRecords(updates)
             storedHistoricalRecordCount = try await repository.historicalRecordCount()
+            await refreshWhoopBandStateDiagnostics(deviceID: deviceID)
             storageStatus = "Aggiornamento storico completato · \(updates.count) record R18 riletti · frame raw e provenienza invariati. RR storici in ms, ancora solo diagnostici."
         } catch {
             storageStatus = "Aggiornamento decodifica R18 non riuscito: \(error.localizedDescription)"
@@ -389,6 +391,7 @@ final class AppModel: ObservableObject {
                 )
                 storedRawFrameCount = try await repository.rawFrameCount()
                 storedHistoricalRecordCount = try await repository.historicalRecordCount()
+                await refreshWhoopBandStateDiagnostics(deviceID: deviceID)
                 storageStatus = "Chunk storico salvato atomicamente · \(records.count) record · token conservato · ACK autorizzato."
                 return token
             } catch {
@@ -443,6 +446,8 @@ final class AppModel: ObservableObject {
             let sampleCount = try await repository.sampleCount(origin: .whoop)
             let rawCount = try await repository.rawFrameCount()
             let historicalCount = try await repository.historicalRecordCount()
+            let historicalRecords = try await repository.historicalRecords(limit: 50_000)
+            whoopBandStateDiagnostics = Whoop5BandStateAnalyzer.analyze(records: historicalRecords)
             let recentSamples = try await repository.latestSamples(limit: 5_000, origin: .whoop)
             recentRRIntervals = recentSamples.filter { $0.kind == .rrIntervalMilliseconds }
             rrSequenceTracker.restore(from: recentRRIntervals)
@@ -464,6 +469,17 @@ final class AppModel: ObservableObject {
             storageStatus = "SQLite pronto · \(records.count) giornate · \(sampleCount) campioni · \(rawCount) frame raw · \(historicalCount) record storici."
         } catch {
             storageStatus = "Errore lettura SQLite: \(error.localizedDescription)"
+        }
+    }
+
+    private func refreshWhoopBandStateDiagnostics(deviceID: String? = nil) async {
+        guard let repository else { return }
+        do {
+            let records = try await repository.historicalRecords(deviceID: deviceID, limit: 50_000)
+            whoopBandStateDiagnostics = Whoop5BandStateAnalyzer.analyze(records: records)
+        } catch {
+            // Diagnostics must never interfere with a durable HISTORY_END commit or ACK.
+            storageStatus = "Storico salvato; diagnostica band-state non aggiornata: \\(error.localizedDescription)"
         }
     }
 

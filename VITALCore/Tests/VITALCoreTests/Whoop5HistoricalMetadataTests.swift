@@ -79,6 +79,7 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
             bytes[24] = 0x00; bytes[25] = 0x04
             bytes[26] = 0x00; bytes[27] = 0x02
             bytes[36] = 0x0F
+            bytes[81] = 0x2A
         }
         let decoded = try Whoop5HistoricalRecordParser.parse(r18, policy: .firmware504410R18)
         XCTAssertEqual(decoded.layout, 18)
@@ -92,6 +93,11 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
         XCTAssertEqual(summary.rrRawWords, [1_024, 512])
         XCTAssertEqual(summary.rrIntervalsMilliseconds, [1_024, 512])
         XCTAssertEqual(summary.qualityFlagsRaw, 0x0F)
+        XCTAssertEqual(summary.bandState?.rawByte, 0x2A)
+        XCTAssertEqual(summary.bandSleepStateRaw, 2)
+        XCTAssertEqual(summary.onWristValidityRaw, 2)
+        XCTAssertEqual(summary.wakeQualityRaw, 2)
+        XCTAssertEqual(summary.bandState?.reservedBitsRaw, 0)
 
         let r26 = try makeHistoricalRecordFrame(layout: 26, totalLength: 88) { bytes in
             bytes[10] = 0x80
@@ -127,6 +133,45 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
         XCTAssertNil(parsed.header)
         XCTAssertEqual(parsed.payload, .opaque)
         XCTAssertEqual(parsed.rawFrame, frame.rawBytes)
+    }
+
+    func testWhoop5BandStateAnalyzerCountsCoarseStatesAndCoverage() {
+        func sample(_ timestamp: UInt32, _ state: UInt8, _ index: UInt32) -> StoredWhoopHistoricalRecord {
+            let header = Whoop5HistoricalRecordHeader(layout: 18, marker: 0x80,
+                                                      recordIndex: index, timestampSeconds: timestamp)
+            let summary = Whoop5R18Summary(
+                heartRateBPM: 70, rrRawWords: [], rrIntervalsMilliseconds: [],
+                qualityFlagsRaw: 0, bandState: Whoop5R18BandState(rawByte: state)
+            )
+            let record = Whoop5HistoricalRecord(layout: 18, header: header,
+                                                payload: .r18(summary), rawFrame: [0xAA, 0x01])
+            return StoredWhoopHistoricalRecord(
+                deviceID: "test-device", receivedAt: Date(timeIntervalSince1970: TimeInterval(timestamp)),
+                serviceUUID: "fd4b0001-cce1-4033-93ce-002d5875f58a",
+                characteristicUUID: "fd4b0003-cce1-4033-93ce-002d5875f58a",
+                record: record, decoderVersion: 4
+            )
+        }
+        let records = [
+            sample(1_700_000_000, 0x01, 1),
+            sample(1_700_000_001, 0x12, 2),
+            sample(1_700_000_002, 0x2A, 3),
+            sample(1_700_000_003, 0x33, 4)
+        ]
+        let result = Whoop5BandStateAnalyzer.analyze(records: records)
+        XCTAssertEqual(result?.recordCount, 4)
+        XCTAssertEqual(result?.wakeCount, 1)
+        XCTAssertEqual(result?.stillCount, 1)
+        XCTAssertEqual(result?.asleepCount, 1)
+        XCTAssertEqual(result?.upCount, 1)
+        XCTAssertEqual(result?.nonzeroOnWristValidityCount, 4)
+        XCTAssertEqual(result?.firstSampleAt, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(result?.lastSampleAt, Date(timeIntervalSince1970: 1_700_000_003))
+        XCTAssertTrue(result?.hasAsleepSamples == true)
+    }
+
+    func testWhoop5BandStateAnalyzerReturnsNilWithoutDecodedR18() {
+        XCTAssertNil(Whoop5BandStateAnalyzer.analyze(records: []))
     }
 
     func testHistoricalECGR16PreservesSigned18BitSamplesAndRawFlags() throws {
