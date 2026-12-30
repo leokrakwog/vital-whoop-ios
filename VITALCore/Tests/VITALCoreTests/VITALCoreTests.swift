@@ -1498,6 +1498,54 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
+    func testPreviouslyOpaqueR18RecordCanBeRedecodedWithoutReplacingRawFrame() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = try makeStoredRecord()
+        let frame = try Whoop5FrameDecoder.decode(Array(source.rawFrame))
+        let opaqueParsed = try Whoop5HistoricalRecordParser.parse(frame, policy: .opaqueOnly)
+        let opaque = StoredWhoopHistoricalRecord(
+            id: source.id,
+            deviceID: source.deviceID,
+            receivedAt: source.receivedAt,
+            serviceUUID: source.serviceUUID,
+            characteristicUUID: source.characteristicUUID,
+            record: opaqueParsed,
+            decoderVersion: 1
+        )
+        let repository = try DailySnapshotRepository(directoryURL: directory)
+        try await repository.save(historicalRecords: [opaque])
+
+        let targetParsed = try Whoop5HistoricalRecordParser.parse(
+            frame, policy: .firmware504410R18
+        )
+        let refreshed = StoredWhoopHistoricalRecord(
+            id: opaque.id,
+            deviceID: opaque.deviceID,
+            receivedAt: opaque.receivedAt,
+            serviceUUID: opaque.serviceUUID,
+            characteristicUUID: opaque.characteristicUUID,
+            record: targetParsed,
+            decoderVersion: 2
+        )
+        try await repository.updateDecodedHistoricalRecords([refreshed])
+
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let records = try await reopened.historicalRecords(deviceID: source.deviceID, limit: 10)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.id, source.id)
+        XCTAssertEqual(records.first?.rawFrame, source.rawFrame)
+        XCTAssertEqual(records.first?.receivedAt, source.receivedAt)
+        XCTAssertEqual(records.first?.serviceUUID, source.serviceUUID)
+        XCTAssertEqual(records.first?.characteristicUUID, source.characteristicUUID)
+        XCTAssertEqual(records.first?.decoderVersion, 2)
+        XCTAssertEqual(records.first?.recordIndex, 1_234)
+        guard case .r18(let summary) = records.first?.payload else {
+            return XCTFail("Expected persisted R18 decoding")
+        }
+        XCTAssertEqual(summary.heartRateBPM, 71)
+    }
+
     func testCompletedHistoricalChunkBatchPersistsEndMetadataAndRecordsTogether() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
