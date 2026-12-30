@@ -113,6 +113,50 @@ struct TrendsView: View {
                     }
                     Panel {
                         SectionHeading(
+                            title: "Continuità del segnale RR",
+                            subtitle: "Diagnostica del flusso · gap massimo 5 secondi"
+                        )
+                        if let continuity = model.rrContinuityDiagnostics {
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(continuity.acceptedIntervalCount)")
+                                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                                    Text("RR accettati")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(VITALTheme.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(continuity.latestWindowAcceptedIntervalCount)")
+                                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                                    Text("ultimi 5 min")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(VITALTheme.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(continuity.longestContinuousIntervalCount)")
+                                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                                    Text("miglior sequenza")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(VITALTheme.muted)
+                                }
+                            }
+                            Text("Sequenza più lunga · \(Int(continuity.longestContinuousDurationSeconds.rounded())) s / \(continuity.longestContinuousIntervalCount) RR")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(VITALTheme.muted)
+                            Text("Ultimi 5 min · sequenza continua migliore: \(Int(continuity.latestWindowLongestContinuousDurationSeconds.rounded())) s / \(continuity.latestWindowLongestContinuousIntervalCount) RR · \(continuity.latestWindowIntervalCount) intervalli presenti, \(continuity.rejectedIntervalCount) scartati nell'archivio.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(VITALTheme.muted)
+                        } else {
+                            Text("Nessun flusso RR reale disponibile per calcolare la continuità.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(VITALTheme.muted)
+                        }
+                        Text("Il PRV a 5 minuti richiede almeno 100 RR accettati, 80 coppie successive e 240 secondi di copertura continua. Questa sezione mostra la copertura osservata: non corregge, interpola o inventa intervalli.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
+                    }
+                    Panel {
+                        SectionHeading(
                             title: "Screening qualità RR",
                             subtitle: "Ricerca non correttiva di intervalli lontani dalla mediana locale"
                         )

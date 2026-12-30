@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var fiveMinuteHRV: HRVTimeDomainResult?
     @Published private(set) var fiveMinuteHRVStatus = "In attesa di una finestra RR di almeno 4 minuti."
     @Published private(set) var rrQualityAssessment: RRIntervalQualityAssessment?
+    @Published private(set) var rrContinuityDiagnostics: RRIntervalContinuityDiagnostics?
     @Published private(set) var trainingLoadAnalysis: TrainingLoadAnalysis?
     @Published private(set) var trainingLoadStatus = "Imposta la FC massima per analizzare i dati HR reali."
     @Published private(set) var isPreparingExport = false
@@ -686,6 +687,7 @@ final class AppModel: ObservableObject {
     }
 
     private func updateShortTermHRV() {
+        rrContinuityDiagnostics = RRIntervalContinuityAnalyzer.analyze(samples: recentRRIntervals)
         rrQualityAssessment = RRIntervalQualityAnalyzer.assess(samples: recentRRIntervals)
         if let result = HRVWindowAnalyzer.analyze(samples: recentRRIntervals) {
             shortTermHRV = result
