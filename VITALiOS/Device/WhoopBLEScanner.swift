@@ -902,6 +902,11 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         }
     }
 
+    private func notificationChannelLabel(_ characteristicUUID: String) -> String {
+        characteristicUUID.split(separator: "-").first.map { String($0).uppercased() }
+            ?? characteristicUUID.uppercased()
+    }
+
     private func receiveWhoopNotification(_ value: Data, characteristicUUID: String, peripheral: CBPeripheral) {
         guard !value.isEmpty else { return }
         whoopNotificationsReceived += 1
@@ -955,8 +960,15 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                     receivedHistoricalRecord = true
                     if isWhoopHistorySyncActive { armHistoryWatchdog() }
                     do {
-                        // Keep the 50.41.1.0 historical record layout opaque until target fixtures validate its fields.
-                        let record = try Whoop5HistoricalRecordParser.parse(frame, policy: .opaqueOnly)
+                        // This exact hardware/firmware pair is backed by a physical capture:
+                        // 18 CRC-valid 124-byte R18 records with the expected marker and sequential headers.
+                        // Other layouts and all other firmware profiles remain opaque.
+                        let isValidatedR18Profile =
+                            firmwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines) == "50.44.1.0" &&
+                            hardwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines) == "WG50_r45"
+                        let decodingPolicy: Whoop5HistoricalDecodingPolicy =
+                            isValidatedR18Profile ? .firmware504410R18 : .opaqueOnly
+                        let record = try Whoop5HistoricalRecordParser.parse(frame, policy: decodingPolicy)
                         let recordID = record.header.map { "#\($0.recordIndex)" } ?? "indice non disponibile"
                         historicalRecordEvents.send(
                             WhoopHistoricalRecordNotificationEvent(
@@ -983,7 +995,11 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         case .opaque:
                             latestWhoopFrameSummary = "Storico type 47 · layout raw \(record.layout) · schema in attesa di fixture firmware · frame conservato"
                         }
-                        status = "Frame storico WHOOP verificato CRC e conservato raw. Decodifica del layout disattivata finché il firmware non è validato."
+                        if isValidatedR18Profile && record.layout == 18 && record.header != nil {
+                            status = "WHOOP R18 50.44.1.0 decodificato in modalità diagnostica; RR storici esclusi da PRV e Readiness."
+                        } else {
+                            status = "Frame storico WHOOP verificato CRC e conservato raw; layout non validato per questo firmware."
+                        }
                     } catch {
                         whoopFrameErrors += 1
                         latestWhoopFrameSummary = "Record storico type 47 non decodificabile: \(error)"
@@ -1030,11 +1046,11 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         latestWhoopFrameSummary = "Metadata type 49 non decodificabile: \(error)"
                     }
                 } else {
-                    latestWhoopFrameSummary = "Canale \(characteristicUUID.suffix(4)) · type \(frame.packetType) · seq \(frame.sequence) · cmd 0x\(String(frame.command, radix: 16, uppercase: true)) · \(frame.payload.count) B"
+                    latestWhoopFrameSummary = "Canale \(notificationChannelLabel(characteristicUUID)) · type \(frame.packetType) · seq \(frame.sequence) · cmd 0x\(String(frame.command, radix: 16, uppercase: true)) · \(frame.payload.count) B"
                 }
             case .failure(let frameError):
                 whoopFrameErrors += 1
-                latestWhoopFrameSummary = "Frame non valido su \(characteristicUUID.suffix(4)): \(frameError)"
+                latestWhoopFrameSummary = "Frame non valido su \(notificationChannelLabel(characteristicUUID)): \(frameError)"
             }
         }
 
