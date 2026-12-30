@@ -1,6 +1,6 @@
 # VITAL
 
-## Latest milestone: 0.16.19 (build 42)
+## Latest milestone: 0.16.20 (build 43)
 
 The physical WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 profile has target-gated structural decoding for R18 and R26 history records. The latest full device archive contains 58 R26 records across two bursts (1,450 raw codes total), with the original 88-byte frames retained. Device diagnostics now summarize the complete reconstructed raw-code range and signed-delta distribution, including Int16 saturation counts. R26 remains uncalibrated: VITAL does not infer wavelengths, sample rate, SpO2, sleep, HRV or Readiness from these values. R20, R21 and other firmware profiles remain opaque until separately validated.
 

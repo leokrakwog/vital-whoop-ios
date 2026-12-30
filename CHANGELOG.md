@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.20 (build 43)
+
+- Extends R26 raw diagnostics with min/median/max across all reconstructed codes, signed-delta direction counts and Int16 saturation counts.
+- Requires exactly 25 reconstructed codes per R26 record before including it in aggregate diagnostics.
+- Labels intra-window timing as unvalidated; no sample-rate, wavelength, calibration, signal-quality, SpO2 or physiological interpretation is introduced.
+- Adds regression coverage for positive, negative, zero and saturated signed deltas and for reconstructed-code ranges.
+
 ## 0.16.19 (build 42)
 
 - Adds SQLite-reopen and portable-archive round-trip tests for opaque-to-typed R26 re-decoding, proving the 88-byte raw frame, record ID, channel and phone receive timestamp remain unchanged.

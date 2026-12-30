@@ -1,5 +1,11 @@
 # VITAL — source audit and implementation decisions
 
+## R26 raw-code distribution diagnostics — 2026-12-30
+
+The R26 Device panel now reports the range and median of all reconstructed integer codes, the counts of positive/negative/zero adjacent deltas, and the number of deltas equal to the signed Int16 limits (+32767/-32768). A complete R26 window must contain exactly 25 reconstructed codes to contribute to these aggregate summaries.
+
+These are descriptive statistics of the decoded integer stream only. Saturation counts flag that a delta reached the representable boundary; they do not reconstruct clipped information or establish sensor quality. R26 has no validated intra-window sample interval in this project, so the UI deliberately avoids a time axis, frequency analysis, wavelength assignment, calibration or physiological interpretation.
+
 ## Updated full R26 archive — 2026-12-30
 
 The VITAL 0.16.18 (build 41) export created at 2026-12-30 12:24:38 UTC contains 3,105 typed historical records: 3,047 R18 records at decoder version 5 and 58 R26 records at decoder version 2. The R26 decoder version 2 is intentional; decoder versions are layout-specific, so the different R18 and R26 values are not a migration mismatch.
