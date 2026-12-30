@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.16.8 (build 31)
+## Current milestone — 0.16.9 (build 32)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -16,14 +16,14 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Per-notification-channel reassembly buffers, so fragments from different GATT channels cannot be mixed.
 - Bluetooth SIG Heart Rate Measurement parser for HR and RR intervals.
 - Broad BLE discovery fallback; devices advertising the WHOOP service or containing WHOOP in their name are ranked first.
-- Reads and displays standard Device Information Service manufacturer, model, hardware revision and firmware revision; serial number is not read or stored.
+- Reads and displays standard Device Information Service manufacturer, model, hardware revision and firmware revision; serial number is not read or stored. Physical acquisition and history transfer have been exercised on WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0.
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.
 - Subscribes to the four documented WHOOP 5.0 notification channels and uses the command characteristic for CLIENT_HELLO and the normal historical-read commands.
-- Device diagnostics show per-channel notification counts and most recent receive times, reset for each BLE session.
+- Device diagnostics show per-channel notification counts and most recent receive times, reset for each BLE session; channel labels use distinct characteristic IDs (FD4B0003, FD4B0004, FD4B0005, FD4B0007).
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - Adds a dedicated protocol-capture JSON export reconstructed from saved BLE notification fragments. It includes complete CRC-valid type-47/49/56 frames with channel/timestamp and firmware metadata, while excluding type-40 HR/RR, decoded samples, Bluetooth device ID and serial number.
 - WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.
-- Offline/reference packet-47 structural parsers support R16/R17 ECG, R18 biometric, R20 optical, R21 inertial, R22 queued-channel and R26 optical layouts, with bounds-checked counts and synthetic tests. The live WHOOP receive path enforces opaqueOnly even for exact known frame lengths until target-firmware captures validate those layouts; complete type-47 frames and their channel/receive-time provenance are stored without inferring the strap header.
+- Offline/reference packet-47 structural parsers support R16/R17 ECG, R18, R20 optical, R21 inertial, R22 queued-channel and R26 optical layouts. A physical WHOOP 5.0 capture validates the 124-byte R18 envelope for firmware 50.44.1.0 / hardware WG50_r45; only that exact profile enables R18 diagnostic decoding. Other layouts and firmware remain opaque, and historical RR words are not promoted to PRV/HRV/Readiness.
 - Extends atomic historical-chunk commits to include typed records, raw frames, scalar samples and the opaque cursor in one transaction. Passive type-47 reception stores records without changing any cursor.
 - Upgrades JSON archive to schema v2 with historical-record backup/restore while accepting schema-v1 archives without that field.
 - Implements the WHOOP 5 session and historical-read flow: CLIENT_HELLO, command 22 SEND_HISTORICAL_DATA, type-49 START/END/COMPLETE boundaries and command 23 per-chunk ACK.
@@ -145,7 +145,7 @@ See STORAGE_SCHEMA.md for table details and migration behavior.
 - Sleep and Load screens still contain illustrative values where real inputs are unavailable.
 - The app targets iOS 16+. Physical discovery, notification delivery, reconnect behaviour and firmware compatibility must be verified with the user's WHOOP 5.0 running firmware 50.41.1.0.
 - The upstream WHOOP 5 profile reference consulted for the GATT notification UUIDs currently identifies firmware 50.42.1.0 as its evidence boundary. This does not establish that all operations or record layouts work on 50.41.1.0.
-- The live WHOOP 5 history path stores type-47 and type-49 frames raw-only. Reference-layout parsing and chunk-state logic remain offline/test-only until validated against the installed target firmware; VITAL does not execute the custom client hello, issue proprietary commands or perform historical backfill.
+- On WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, the live history path structurally decodes only the observed R18 packet-47 envelope. R18 RR values remain diagnostic-only and are not used in PRV, HRV or Readiness; other packet-47 layouts remain raw until separately validated. Type-49 history transfer and chunk ACKs have been observed on this physical profile.
 
 ## Privacy
 
