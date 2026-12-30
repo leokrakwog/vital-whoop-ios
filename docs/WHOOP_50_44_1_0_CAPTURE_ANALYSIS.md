@@ -12,21 +12,18 @@ The raw capture contains personal physiological data and is intentionally not co
 
 ## Observed envelope
 
-The export summary reports 77 notifications examined, 75 valid frames decoded, zero invalid frames and zero truncated frames. Twenty-eight complete frames were included: 18 type-47 records and 10 type-49 control frames.
+The later, larger export from VITAL 0.16.11 (build 34) reports 1,492 notifications examined, 1,490 valid frames decoded, zero invalid frames and zero truncated frames. It includes 1,266 complete frames: 1,148 type-47 records and 118 type-49 control frames. All included frames were reconstructed from FD4B0005 in this export; this is an observation about this capture, not a claim that the other subscribed channels are unused.
 
-All 18 type-47 frames share this structural signature:
+The type-47 population separates into two layouts:
 
-- Exactly 124 bytes.
-- Packet type 47.
-- Layout byte 18 (R18).
-- Marker byte 0x80.
-- Consecutive record indices across the captured batch.
-- Consecutive whole-second record timestamps.
-- Delivered on characteristic FD4B0005 during this capture.
+- 1,130 R18 records: exactly 124 bytes, layout byte 18, marker 0x80.
+- 18 R26 records: exactly 88 bytes, layout byte 26, marker 0x80.
 
-The device advertised/subscribed to all four notification characteristics (FD4B0003, FD4B0004, FD4B0005 and FD4B0007). The fact that complete historical frames in this export were reconstructed from FD4B0005 does not imply the other notification channels were inactive.
+For the 1,130 R18 records, record indices and whole-second timestamps are unique. Their timestamps range from 2026-12-30 09:35:29 UTC through 10:16:57 UTC. Most adjacent records are one second apart; three observed gaps are 40, 565 and 757 seconds. The candidate HR byte at offset 22 ranges from 75 to 98. The candidate RR count byte at offset 23 is 0 for 454 records, 1 for 419, 2 for 254 and 3 for 3 records. These are structural observations only: the RR word unit/meaning and quality-flag semantics are not validated by this capture.
 
-The type-49 messages include START, END and COMPLETE events. The Device screen reported HISTORY_COMPLETE and two acknowledged historical chunks.
+The 118 type-49 frames represent 59 distinct raw events, each present twice in the export: 26 START (command 1), 26 END (command 2), and 7 COMPLETE (command 3) events. The app reached HISTORY_COMPLETE. Repetition is recorded as an export observation; the cause is not inferred.
+
+The device advertised/subscribed to all four notification characteristics (FD4B0003, FD4B0004, FD4B0005 and FD4B0007). The presence of complete frames on FD4B0005 does not imply the other subscribed channels are inactive.
 
 ## Decoder policy introduced in 0.16.9
 
