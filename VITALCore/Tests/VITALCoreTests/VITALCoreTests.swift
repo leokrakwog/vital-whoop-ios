@@ -282,7 +282,7 @@ final class Whoop5RealtimeHeartRateParserTests: XCTestCase {
         return try Whoop5FrameDecoder.decode(bytes)
     }
 
-    func testParsesTimestampHeartRateAndRRTicksUsingSIGUnits() throws {
+    func testParsesTimestampHeartRateAndRRMilliseconds() throws {
         let frame = try makeType40Frame(rrWords: [1_024, 800])
         let result = try Whoop5RealtimeHeartRateParser.parse(frame)
 
@@ -291,7 +291,7 @@ final class Whoop5RealtimeHeartRateParserTests: XCTestCase {
         XCTAssertEqual(result.deviceSubsecondField, 123)
         XCTAssertEqual(result.heartRateBPM, 72)
         XCTAssertEqual(result.rrRawWords, [1_024, 800])
-        XCTAssertEqual(result.rrIntervalsMilliseconds, [1_000, 781])
+        XCTAssertEqual(result.rrIntervalsMilliseconds, [1_024, 800])
     }
 
     func testOmitsZeroRRWordsButPreservesRawWords() throws {
@@ -299,7 +299,7 @@ final class Whoop5RealtimeHeartRateParserTests: XCTestCase {
         let result = try Whoop5RealtimeHeartRateParser.parse(frame)
 
         XCTAssertEqual(result.rrRawWords, [0, 1_024])
-        XCTAssertEqual(result.rrIntervalsMilliseconds, [1_000])
+        XCTAssertEqual(result.rrIntervalsMilliseconds, [1_024])
     }
 
     func testRejectsWrongPacketType() throws {
@@ -1286,7 +1286,7 @@ final class Whoop5HistoricalRecordParserTests: XCTestCase {
         guard case .r18(let s) = r.payload else { return XCTFail("Expected R18") }
         XCTAssertEqual(s.heartRateBPM, 72)
         XCTAssertEqual(s.rrRawWords, [1_024, 0])
-        XCTAssertEqual(s.rrIntervalsMilliseconds, [1_000])
+        XCTAssertEqual(s.rrIntervalsMilliseconds, [1_024])
         XCTAssertEqual(s.qualityFlagsRaw, 0x55)
     }
 
