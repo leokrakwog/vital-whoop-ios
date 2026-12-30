@@ -105,7 +105,7 @@ struct SleepView: View {
                 subtitle: "R18 · valori descrittivi del periodo sincronizzato"
             )
             if let diagnostics = model.whoopR18SensorDiagnostics {
-                Text("\\(diagnostics.recordCount) record · \\(diagnostics.skinTemperatureCount) campioni con temperatura cutanea valida")
+                Text("\(diagnostics.recordCount) record · \(diagnostics.skinTemperatureCount) campioni con temperatura cutanea valida")
                     .font(.system(size: 12, weight: .semibold))
                 if let value = diagnostics.medianSkinTemperatureCelsius {
                     diagnosticMetric("Temperatura cutanea mediana", value: value, suffix: "°C")
@@ -133,10 +133,10 @@ struct SleepView: View {
                 }
                 Text("I contatori e la cadenza sono mostrati come valori raw, non come passi/minuto già validati. La temperatura cutanea non è temperatura corporea interna e non diagnostica la febbre.")
                     .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
-                Text("Byte 82 non-zero: \\(diagnostics.nonzeroByte82Count) record. Campo sperimentale/status: VITAL non lo converte in SpO₂.")
+                Text("Byte 82 non-zero: \(diagnostics.nonzeroByte82Count) record. Campo sperimentale/status: VITAL non lo converte in SpO₂.")
                     .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
                 if let first = diagnostics.firstSampleAt, let last = diagnostics.lastSampleAt {
-                    Text("Intervallo: \\(first.formatted(date: .abbreviated, time: .shortened)) – \\(last.formatted(date: .abbreviated, time: .shortened))")
+                    Text("Intervallo: \(first.formatted(date: .abbreviated, time: .shortened)) – \(last.formatted(date: .abbreviated, time: .shortened))")
                         .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
                 }
             } else {
@@ -158,7 +158,7 @@ struct SleepView: View {
     private func diagnosticRawMetric(_ title: String, value: UInt16?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.system(size: 9, weight: .medium)).foregroundStyle(VITALTheme.muted)
-            Text(value.map(String.init) ?? "—")
+            Text(value.map { String($0) } ?? "—")
                 .font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
