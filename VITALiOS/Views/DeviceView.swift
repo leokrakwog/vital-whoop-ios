@@ -3,6 +3,10 @@ import Combine
 import UniformTypeIdentifiers
 
 struct DeviceView: View {
+    private func channelLabel(_ uuid: String) -> String {
+        uuid.split(separator: "-").first.map { String($0).uppercased() } ?? uuid.uppercased()
+    }
+
     private func infoRow(_ title: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(title)
@@ -172,14 +176,14 @@ struct DeviceView: View {
                         }
                         Text(scanner.activeNotificationChannels.isEmpty
                              ? "Nessun canale proprietario attivo."
-                             : "Canali attivi: \(scanner.activeNotificationChannels.map { String($0.suffix(4)) }.joined(separator: " · "))")
+                             : "Canali attivi: \(scanner.activeNotificationChannels.map { channelLabel($0) }.joined(separator: " · "))")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(VITALTheme.muted)
                         if !scanner.activeNotificationChannels.isEmpty {
                             VStack(alignment: .leading, spacing: 7) {
                                 ForEach(scanner.activeNotificationChannels, id: \.self) { uuid in
                                     HStack(spacing: 8) {
-                                        Text("Canale \(uuid.suffix(4))")
+                                        Text("Canale \(channelLabel(uuid))")
                                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                         Spacer()
                                         Text("\(scanner.whoopNotificationsByChannel[uuid, default: 0]) notifiche")
