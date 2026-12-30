@@ -950,8 +950,8 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         ? "tick SIG 1/1024 s convertiti in ms"
                         : "millisecondi"
                     status = connectedPeripheralUsesWhoop5RR
-                        ? "WHOOP 5: HR/RR live ricevuti · unità RR (unitDescription)."
-                        : "Collegato: HR/RR live ricevuti tramite Bluetooth standard · unità (unitDescription)."
+                        ? "WHOOP 5: HR/RR live ricevuti · unità RR \(unitDescription)."
+                        : "Collegato: HR/RR live ricevuti tramite Bluetooth standard · unità \(unitDescription)."
                 } else {
                     status = "WHOOP 5: HR live ricevuta; RR raw conservati ma esclusi finché il firmware non ha un profilo validato."
                 }

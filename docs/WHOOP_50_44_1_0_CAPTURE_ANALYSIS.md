@@ -34,7 +34,7 @@ The type-47 population separates into two layouts:
 - 1,130 R18 records: exactly 124 bytes, layout byte 18, marker 0x80.
 - 18 R26 records: exactly 88 bytes, layout byte 26, marker 0x80.
 
-For the 1,130 R18 records, record indices and whole-second timestamps are unique. Their timestamps range from 2026-12-30 09:35:29 UTC through 10:16:57 UTC. Most adjacent records are one second apart; three observed gaps are 40, 565 and 757 seconds. The candidate HR byte at offset 22 ranges from 75 to 98. The candidate RR count byte at offset 23 is 0 for 454 records, 1 for 419, 2 for 254 and 3 for 3 records. These are structural observations only: the RR word unit/meaning and quality-flag semantics are not validated by this capture.
+For the 1,130 R18 records, record indices and whole-second timestamps are unique. Their timestamps range from 2026-12-30 09:35:29 UTC through 10:16:57 UTC. Most adjacent records are one second apart; three observed gaps are 40, 565 and 757 seconds. The candidate HR byte at offset 22 ranges from 75 to 98. The candidate RR count byte at offset 23 is 0 for 454 records, 1 for 419, 2 for 254 and 3 for 3 records. These are structural observations only: an independent same-device comparison with the standard 0x2A37 stream supports the 1/1024-second RR unit for this exact profile (see the cross-validation section above), while the quality-flag semantics remain unvalidated.
 
 The 118 type-49 frames represent 59 distinct raw events, each present twice in the export: 26 START (command 1), 26 END (command 2), and 7 COMPLETE (command 3) events. The app reached HISTORY_COMPLETE. Repetition is recorded as an export observation; the cause is not inferred.
 
