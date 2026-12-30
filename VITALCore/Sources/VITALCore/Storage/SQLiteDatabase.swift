@@ -298,6 +298,43 @@ final class SQLiteDatabase {
         try transaction { try insert(historicalRecords: historicalRecords) }
     }
 
+    /// Updates only the decoded interpretation of already-stored frames.
+    /// The original frame bytes, record ID, device, channel and receive timestamp are immutable.
+    func updateDecodedHistoricalRecords(_ records: [StoredWhoopHistoricalRecord]) throws {
+        guard !records.isEmpty else { return }
+        try transaction {
+            for record in records {
+                guard !record.rawFrame.isEmpty else {
+                    throw VITALStorageError.invalidValue("frame storico vuoto")
+                }
+                let payloadData = try encoder.encode(record.payload)
+                guard let payloadJSON = String(data: payloadData, encoding: .utf8) else {
+                    throw VITALStorageError.invalidValue("payload storico non UTF-8")
+                }
+                try execute(
+                    """
+                    UPDATE historical_records
+                    SET layout = ?, marker = ?, record_index = ?, timestamp_seconds = ?,
+                        decoded_payload = ?, decoder_version = ?
+                    WHERE id = ? AND device_id = ? AND characteristic_uuid = ? AND raw_frame = ?
+                    """,
+                    bindings: [
+                        .integer(Int64(record.layout)),
+                        record.header.map { .integer(Int64($0.marker)) } ?? .null,
+                        record.recordIndex.map { .integer(Int64($0)) } ?? .null,
+                        record.timestampSeconds.map { .integer(Int64($0)) } ?? .null,
+                        .text(payloadJSON),
+                        .integer(Int64(record.decoderVersion)),
+                        .text(record.id.uuidString),
+                        .text(record.deviceID),
+                        .text(record.characteristicUUID),
+                        .blob(record.rawFrame)
+                    ]
+                )
+            }
+        }
+    }
+
     func historicalRecordCount(deviceID: String? = nil) throws -> Int {
         let rows: [Int] = try query(
             deviceID == nil
