@@ -175,6 +175,28 @@ struct DeviceView: View {
                              : "Canali attivi: \(scanner.activeNotificationChannels.map { String($0.suffix(4)) }.joined(separator: " · "))")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(VITALTheme.muted)
+                        if !scanner.activeNotificationChannels.isEmpty {
+                            VStack(alignment: .leading, spacing: 7) {
+                                ForEach(scanner.activeNotificationChannels, id: \.self) { uuid in
+                                    HStack(spacing: 8) {
+                                        Text("Canale \(uuid.suffix(4))")
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        Spacer()
+                                        Text("\(scanner.whoopNotificationsByChannel[uuid, default: 0]) notifiche")
+                                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(VITALTheme.accent)
+                                        Text(
+                                            scanner.whoopLastNotificationByChannel[uuid]
+                                                .map { $0.formatted(date: .omitted, time: .standard) }
+                                                ?? "in attesa"
+                                        )
+                                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(VITALTheme.muted)
+                                    }
+                                }
+                            }
+                            .padding(.top, 2)
+                        }
                         Text(scanner.whoopHistorySyncStatus)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(scanner.whoopHistorySyncReady ? VITALTheme.accent : VITALTheme.muted)
@@ -377,7 +399,7 @@ struct DeviceView: View {
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali WHOOP 5.0. I frame type 40 vengono decodificati per HR/RR; i frame storici type 47 e i metadata type 49 vengono invece verificati a livello di envelope/CRC e conservati integralmente in formato raw. La decodifica R18/R20/R21/R26 e il riconoscimento START/END/COMPLETE restano disattivati sul dispositivo finché non avremo fixture reali del firmware installato. Nessun client hello, richiesta storico, ACK o comando di trim viene inviato.")
+                        Text("VITAL legge HR/RR, batteria e informazioni standard del dispositivo e decodifica anche il packet realtime WHOOP type 40. Dopo che tutti e quattro i canali proprietari risultano sottoscritti, invia CLIENT_HELLO; se il firmware lo accetta, avvia SEND_HISTORICAL_DATA (22). I record storici type 47 vengono conservati raw finché il loro layout non sarà verificato con fixture del firmware effettivamente installato. I metadata type 49 gestiscono START/END/COMPLETE; per ogni END, VITAL salva atomicamente il chunk, il frame di confine e il token originale in SQLite prima di inviare l'ACK 23. Non sono implementati comandi di cancellazione, trim o modifica distruttiva dello storico. La compatibilità completa resta da verificare sul WHOOP fisico e con una cattura del firmware installato.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }

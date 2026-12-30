@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.8 (build 31)
+
+- Adds per-channel WHOOP notification counters and last-receive timestamps to Device diagnostics, reset for each BLE session.
+- Corrects Device help text to describe the implemented CLIENT_HELLO, historical request, type-49 chunk handling and post-commit ACK flow.
+- Keeps unvalidated type-47 physiological layouts opaque on the live path; no decoding or analytics assumptions are promoted by this diagnostic update.
+
+
 ## 0.16.7 (build 30)
 
 - Adds Poincaré SD1 and SD2 axes and the SD1/SD2 ratio to the five-minute RR-derived PRV analysis.

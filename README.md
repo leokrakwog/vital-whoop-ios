@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.16.7 (build 30)
+## Current milestone — 0.16.8 (build 31)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -19,6 +19,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Reads and displays standard Device Information Service manufacturer, model, hardware revision and firmware revision; serial number is not read or stored.
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.
 - Subscribes to the four documented WHOOP 5.0 notification channels and uses the command characteristic for CLIENT_HELLO and the normal historical-read commands.
+- Device diagnostics show per-channel notification counts and most recent receive times, reset for each BLE session.
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - Adds a dedicated protocol-capture JSON export reconstructed from saved BLE notification fragments. It includes complete CRC-valid type-47/49/56 frames with channel/timestamp and firmware metadata, while excluding type-40 HR/RR, decoded samples, Bluetooth device ID and serial number.
 - WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.

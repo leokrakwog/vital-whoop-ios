@@ -8,6 +8,7 @@
 - [x] WHOOP 5.0/MG frame-envelope decoder with CRC16-Modbus and CRC32 validation.
 - [x] BLE fragment reassembler with header validation and strict frame-length checks.
 - [x] Per-notification-channel reassembly pipeline in the platform-independent core.
+- [x] Per-channel WHOOP notification counters and last-receive timestamps in Device diagnostics, reset per BLE session.
 - [x] Bluetooth SIG Heart Rate Measurement parser for HR and RR intervals.
 - [x] Atomic persistence batches, legacy JSON migration and isolated HR/RR simulator.
 - [x] GitHub Actions workflow for Linux tests and an unsigned iOS build on macOS.

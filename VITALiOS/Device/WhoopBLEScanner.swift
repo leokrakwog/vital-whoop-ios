@@ -59,6 +59,8 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var whoopCharacteristics: [String] = []
     @Published private(set) var activeNotificationChannels: [String] = []
     @Published private(set) var whoopNotificationsReceived = 0
+    @Published private(set) var whoopNotificationsByChannel: [String: Int] = [:]
+    @Published private(set) var whoopLastNotificationByChannel: [String: Date] = [:]
     @Published private(set) var whoopFramesDecoded = 0
     @Published private(set) var whoopFrameErrors = 0
     @Published private(set) var latestWhoopFrameSummary: String?
@@ -442,6 +444,12 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         whoopHistorySyncReady = false
         isWhoopHistorySyncActive = false
         acknowledgedHistoricalChunks = 0
+        whoopNotificationsReceived = 0
+        whoopFramesDecoded = 0
+        whoopFrameErrors = 0
+        whoopNotificationsByChannel.removeAll()
+        whoopLastNotificationByChannel.removeAll()
+        latestWhoopFrameSummary = nil
         whoopHistorySyncStatus = "In attesa della connessione WHOOP."
     }
 
@@ -897,6 +905,9 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
     private func receiveWhoopNotification(_ value: Data, characteristicUUID: String, peripheral: CBPeripheral) {
         guard !value.isEmpty else { return }
         whoopNotificationsReceived += 1
+        let channelID = characteristicUUID.lowercased()
+        whoopNotificationsByChannel[channelID, default: 0] += 1
+        whoopLastNotificationByChannel[channelID] = .now
         latestWhoopRawNotification = WhoopRawNotificationEvent(
             timestamp: .now,
             deviceIdentifier: peripheral.identifier.uuidString,
