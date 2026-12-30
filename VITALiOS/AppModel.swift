@@ -503,7 +503,9 @@ final class AppModel: ObservableObject {
         pendingSamples.append(contentsOf: samples.filter { $0.origin.isPersistableUserData })
         pendingRawFrames.append(contentsOf: rawFrames.filter { $0.origin.isPersistableUserData })
         pendingHistoricalRecords.append(contentsOf: historicalRecords)
-        storageStatus = "Dati acquisiti · scrittura SQLite in coda…"
+        // Keep the last durable SQLite result visible while new BLE events are coalesced.
+        // The queue is flushed on a short timer; changing the status on every notification
+        // made the UI flicker between "updated" and "queued" during normal live acquisition.
         guard persistenceTask == nil else { return }
 
         persistenceTask = Task { [weak self] in
