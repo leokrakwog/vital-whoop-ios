@@ -60,7 +60,7 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
 
     func testGetDataRangeParserDecodesEmptyBacklog() throws {
         var body = [UInt8](repeating: 0, count: 25)
-        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v); body[i+1] = UInt8(v >> 8); body[i+2] = UInt8(v >> 16); body[i+3] = UInt8(v >> 24) }
+        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v & 0xFF); body[i+1] = UInt8((v >> 8) & 0xFF); body[i+2] = UInt8((v >> 16) & 0xFF); body[i+3] = UInt8((v >> 24) & 0xFF) }
         put(12_688, 9); put(12_688, 13); put(131_072, 21)
         let frame = try makeFrame(type: 36, sequence: 4, command: 34, payload: [0xA2, 0x01] + body)
         let range = try XCTUnwrap(Whoop5DataRangeParser.parse(frame))
@@ -70,7 +70,7 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
 
     func testGetDataRangeParserHandlesRingWraparound() throws {
         var body = [UInt8](repeating: 0, count: 25)
-        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v); body[i+1] = UInt8(v >> 8); body[i+2] = UInt8(v >> 16); body[i+3] = UInt8(v >> 24) }
+        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v & 0xFF); body[i+1] = UInt8((v >> 8) & 0xFF); body[i+2] = UInt8((v >> 16) & 0xFF); body[i+3] = UInt8((v >> 24) & 0xFF) }
         put(2, 9); put(131_070, 13); put(131_072, 21)
         let frame = try makeFrame(type: 36, sequence: 4, command: 34, payload: [0xA2, 0x01] + body)
         let range = try XCTUnwrap(Whoop5DataRangeParser.parse(frame))
@@ -79,7 +79,7 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
 
     func testGetDataRangeParserIgnoresPendingAndRejectsBadPointers() throws {
         var body = [UInt8](repeating: 0, count: 25)
-        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v); body[i+1] = UInt8(v >> 8); body[i+2] = UInt8(v >> 16); body[i+3] = UInt8(v >> 24) }
+        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v & 0xFF); body[i+1] = UInt8((v >> 8) & 0xFF); body[i+2] = UInt8((v >> 16) & 0xFF); body[i+3] = UInt8((v >> 24) & 0xFF) }
         put(12_688, 9); put(12_688, 13); put(131_072, 21)
         let pending = try makeFrame(type: 36, sequence: 4, command: 34, payload: [0xA2, 0x02] + body)
         XCTAssertNil(Whoop5DataRangeParser.parse(pending))
