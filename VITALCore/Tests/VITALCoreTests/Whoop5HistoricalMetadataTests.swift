@@ -69,6 +69,49 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
         XCTAssertEqual(parsed.rawFrame, frame.rawBytes)
     }
 
+    func testFirmware504410PolicyDecodesObservedR18AndLeavesR26Opaque() throws {
+        let r18 = try makeHistoricalRecordFrame(layout: 18, totalLength: 124) { bytes in
+            bytes[10] = 0x80
+            bytes[11] = 0x78; bytes[12] = 0x56; bytes[13] = 0x34; bytes[14] = 0x12
+            bytes[15] = 0xEF; bytes[16] = 0xCD; bytes[17] = 0xAB; bytes[18] = 0x67
+            bytes[22] = 87
+            bytes[23] = 2
+            bytes[24] = 0x00; bytes[25] = 0x04
+            bytes[26] = 0x00; bytes[27] = 0x02
+            bytes[36] = 0x0F
+        }
+        let decoded = try Whoop5HistoricalRecordParser.parse(r18, policy: .firmware504410R18)
+        XCTAssertEqual(decoded.layout, 18)
+        XCTAssertEqual(decoded.header?.marker, 0x80)
+        XCTAssertEqual(decoded.header?.recordIndex, 0x12345678)
+        XCTAssertEqual(decoded.header?.timestampSeconds, 0x67ABCDEF)
+        guard case .r18(let summary) = decoded.payload else {
+            return XCTFail("Expected R18 summary")
+        }
+        XCTAssertEqual(summary.heartRateBPM, 87)
+        XCTAssertEqual(summary.rrRawWords, [1_024, 512])
+        XCTAssertEqual(summary.qualityFlagsRaw, 0x0F)
+
+        let r26 = try makeHistoricalRecordFrame(layout: 26, totalLength: 88) { bytes in
+            bytes[10] = 0x80
+        }
+        let opaque = try Whoop5HistoricalRecordParser.parse(r26, policy: .firmware504410R18)
+        XCTAssertEqual(opaque.layout, 26)
+        XCTAssertNil(opaque.header)
+        XCTAssertEqual(opaque.payload, .opaque)
+        XCTAssertEqual(opaque.rawFrame, r26.rawBytes)
+    }
+
+    func testFirmware504410PolicyLeavesR18WithWrongMarkerOpaque() throws {
+        let frame = try makeHistoricalRecordFrame(layout: 18, totalLength: 124) { bytes in
+            bytes[10] = 0x81
+            bytes[23] = 0
+        }
+        let parsed = try Whoop5HistoricalRecordParser.parse(frame, policy: .firmware504410R18)
+        XCTAssertNil(parsed.header)
+        XCTAssertEqual(parsed.payload, .opaque)
+    }
+
     func testOpaquePolicyPreservesType47WithoutApplyingReferenceLayout() throws {
         let frame = try makeHistoricalRecordFrame(layout: 18, totalLength: 124) { bytes in
             bytes[22] = 63
