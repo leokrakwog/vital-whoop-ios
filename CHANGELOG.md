@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.13 (build 36)
+
+- Corrects the standard WHOOP 5.0 0x2A37 RR unit for the exact 50.44.1.0 / WG50_r45 profile: raw RR words are converted from Bluetooth SIG 1/1024-second ticks to milliseconds.
+- Adds firmware-gated RR-unit selection. The observed 50.41.1.0 profile retains its millisecond interpretation; unknown WHOOP 5 firmware/hardware combinations continue to expose HR while withholding RR from analytics until their encoding is validated.
+- Cross-checks 166 live 0x2A37 RR packet sequences against the user's time-aligned R18 history: 162 sequences match at the same second and four at the next second, with exact raw integer words. No personal raw capture bytes are committed.
+- Adds unit-resolution and parser regression tests. Historical R18 RR fields remain diagnostic-only; sleep stages, nightly HRV and readiness are not inferred from unvalidated historical quality fields.
+
 ## 0.16.12 (build 35)
 
 - Records the larger physical WHOOP 5.0 / firmware 50.44.1.0 capture: 1,130 structurally matching R18 records, 18 R26 records and 59 distinct type-49 control events (each exported twice).

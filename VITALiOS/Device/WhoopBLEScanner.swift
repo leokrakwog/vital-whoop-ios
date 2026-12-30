@@ -78,6 +78,15 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private var timedOutConnectionID: UUID?
     private var userRequestedDisconnect = false
     private var connectedPeripheralUsesWhoop5RR = false
+    /// Generic BLE devices use the SIG unit. WHOOP 5 RR is enabled only after a
+    /// firmware/hardware profile with an observed encoding has been identified.
+    private var standardHeartRateRRUnit: StandardHeartRateRRUnit? {
+        guard connectedPeripheralUsesWhoop5RR else { return .bluetoothSIG1024HzTicks }
+        return StandardHeartRateRRUnit.whoop5Profile(
+            firmwareRevision: firmwareRevision,
+            hardwareRevision: hardwareRevision
+        )
+    }
     private var reconnectAttempt = 0
     private var scanTimeoutTask: Task<Void, Never>?
     private var connectionTimeoutTask: Task<Void, Never>?
@@ -911,28 +920,41 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
 
         if characteristic.uuid == Self.heartRateMeasurementUUID {
             do {
-                let rrUnit: StandardHeartRateRRUnit = connectedPeripheralUsesWhoop5RR
-                    ? .whoop5Milliseconds
-                    : .bluetoothSIG1024HzTicks
-                let measurement = try StandardHeartRateParser.parse(Array(value), rrIntervalUnit: rrUnit)
+                let resolvedRRUnit = standardHeartRateRRUnit
+                // The fallback is used only to parse the enclosing packet. For an
+                // unidentified WHOOP 5 profile, RR values are withheld from analytics.
+                let measurement = try StandardHeartRateParser.parse(
+                    Array(value),
+                    rrIntervalUnit: resolvedRRUnit ?? .bluetoothSIG1024HzTicks
+                )
                 guard measurement.sensorContactDetected != false else {
                     heartRateBPM = nil
                     latestRRIntervals = []
                     status = "Sensore non a contatto: lettura ignorata."
                     return
                 }
+                let acceptedRRIntervals = resolvedRRUnit == nil
+                    ? []
+                    : measurement.rrIntervalsMilliseconds
                 heartRateBPM = measurement.heartRateBPM
-                latestRRIntervals = measurement.rrIntervalsMilliseconds
+                latestRRIntervals = acceptedRRIntervals
                 latestHeartRateEvent = HeartRateNotificationEvent(
                     timestamp: .now,
                     deviceIdentifier: peripheral.identifier.uuidString,
                     heartRateBPM: measurement.heartRateBPM,
-                    rrIntervalsMilliseconds: measurement.rrIntervalsMilliseconds,
+                    rrIntervalsMilliseconds: acceptedRRIntervals,
                     rawPayload: value
                 )
-                status = connectedPeripheralUsesWhoop5RR
-                    ? "WHOOP 5: HR/RR live ricevuti. Gli RR grezzi sono interpretati in millisecondi."
-                    : "Collegato: HR/RR live ricevuti tramite servizio Bluetooth standard (unità SIG)."
+                if let resolvedRRUnit {
+                    let unitDescription = resolvedRRUnit == .bluetoothSIG1024HzTicks
+                        ? "tick SIG 1/1024 s convertiti in ms"
+                        : "millisecondi"
+                    status = connectedPeripheralUsesWhoop5RR
+                        ? "WHOOP 5: HR/RR live ricevuti · unità RR (unitDescription)."
+                        : "Collegato: HR/RR live ricevuti tramite Bluetooth standard · unità (unitDescription)."
+                } else {
+                    status = "WHOOP 5: HR live ricevuta; RR raw conservati ma esclusi finché il firmware non ha un profilo validato."
+                }
             } catch {
                 status = "Misurazione HR ricevuta ma non decodificabile."
             }

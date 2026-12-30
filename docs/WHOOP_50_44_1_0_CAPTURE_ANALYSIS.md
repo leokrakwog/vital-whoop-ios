@@ -10,6 +10,21 @@
 
 The raw capture contains personal physiological data and is intentionally not committed to this repository. The repository records only structural observations and synthetic, non-personal unit-test fixtures.
 
+## Standard 0x2A37 RR unit cross-validation (VITAL 0.16.12, build 35)
+
+The separate VITAL data archive exported at 2026-12-30 10:35:13 UTC contains both the standard Heart Rate Measurement notifications (0x2A37) and the parsed R18 history from the same physical device. A byte-level comparison was performed before applying any unit conversion:
+
+- 464 standard 0x2A37 notification frames contained 636 raw RR words.
+- 983 R18 records contained 1,334 raw RR words.
+- 166 live RR packet sequences had an exact sequence match in the R18 record at the same whole-second timestamp or the immediately following second.
+- 162 of those sequences matched at the same second; four matched at the next second. Across the 228 RR words in those matched sequences, 222 matched at the same timestamp and the remaining six were in the next-second matches.
+
+The compared values are the original little-endian 16-bit integers, not milliseconds calculated by either parser. This same-device comparison supports the interpretation that, on this exact firmware/hardware profile, standard 0x2A37 RR words use the Bluetooth SIG 1/1024-second tick unit. The one-second timing offset in four matching sequences is retained as an observed alignment tolerance, not explained as a protocol guarantee.
+
+Build 36 therefore selects the SIG conversion only for firmware 50.44.1.0 with hardware WG50_r45. The previously observed 50.41.1.0 millisecond profile remains separate. Unknown WHOOP 5 firmware/hardware combinations do not feed RR into analytics until their unit is validated. R18 history remains diagnostic-only because the quality-flag semantics and historical-to-nightly aggregation rules are still unverified.
+
+No personal raw notifications, RR values or frame payloads are stored in the repository; only aggregate comparison counts and synthetic regression tests are retained.
+
 ## Observed envelope
 
 The later, larger export from VITAL 0.16.11 (build 34) reports 1,492 notifications examined, 1,490 valid frames decoded, zero invalid frames and zero truncated frames. It includes 1,266 complete frames: 1,148 type-47 records and 118 type-49 control frames. All included frames were reconstructed from FD4B0005 in this export; this is an observation about this capture, not a claim that the other subscribed channels are unused.

@@ -2,7 +2,7 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.16.12 (build 35)
+## Current milestone — 0.16.13 (build 36)
 
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
@@ -14,7 +14,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Edwards-style zone-weighted training-load calculator. It is not mapped to WHOOP's 0–21 Strain scale.
 - WHOOP 5.0/MG frame-envelope decoder with CRC16-Modbus and CRC32 validation, strict declared-length checks and BLE fragment reassembly.
 - Per-notification-channel reassembly buffers, so fragments from different GATT channels cannot be mixed.
-- Bluetooth SIG Heart Rate Measurement parser for HR and RR intervals.
+- Bluetooth SIG Heart Rate Measurement parser for HR and RR intervals, with WHOOP 5 RR unit selection gated by observed firmware/hardware profiles: 50.44.1.0 / WG50_r45 uses 1/1024-second ticks; the observed 50.41.1.0 profile retains millisecond values. Unknown WHOOP 5 profiles keep HR live but withhold RR from analytics until validated.
 - Broad BLE discovery fallback; devices advertising the WHOOP service or containing WHOOP in their name are ranked first.
 - Reads and displays standard Device Information Service manufacturer, model, hardware revision and firmware revision; serial number is not read or stored. Physical acquisition and history transfer have been exercised on WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0.
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.

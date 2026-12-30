@@ -6,11 +6,30 @@ public enum StandardHeartRateError: Error, Equatable {
 }
 
 /// RR encoding observed on a specific transport/profile.
-/// Bluetooth SIG specifies 1/1024-second ticks; WHOOP 5.0 firmware 50.41.1.0
-/// has been observed sending millisecond values on the standard 0x2A37 channel.
 public enum StandardHeartRateRRUnit: String, Codable, Sendable, Equatable {
+    /// Bluetooth SIG unit: 1/1024-second ticks.
     case bluetoothSIG1024HzTicks
+    /// Observed on WHOOP 5.0 firmware 50.41.1.0 over standard characteristic 0x2A37.
     case whoop5Milliseconds
+
+    /// Returns a unit only for WHOOP 5 profiles with an observed, independently
+    /// checked encoding. Unknown firmware/hardware combinations remain unverified.
+    public static func whoop5Profile(
+        firmwareRevision: String?,
+        hardwareRevision: String?
+    ) -> StandardHeartRateRRUnit? {
+        let firmware = firmwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hardware = hardwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch firmware {
+        case "50.44.1.0":
+            guard hardware == "WG50_r45" else { return nil }
+            return .bluetoothSIG1024HzTicks
+        case "50.41.1.0":
+            return .whoop5Milliseconds
+        default:
+            return nil
+        }
+    }
 }
 
 public struct StandardHeartRateMeasurement: Sendable, Equatable {
@@ -43,8 +62,9 @@ public struct StandardHeartRateMeasurement: Sendable, Equatable {
 }
 
 /// Parser for the Bluetooth SIG Heart Rate Measurement characteristic (0x2A37).
-/// Default behavior follows the BLE specification. Callers with a positively identified
-/// WHOOP 5.0/MG peripheral can select .whoop5Milliseconds for its observed non-SIG RR unit.
+/// Default behavior follows the BLE specification. WHOOP 5 callers should select a unit
+/// only through the firmware-gated profile resolver above; unknown profiles must not
+/// feed RR values into analytics.
 public enum StandardHeartRateParser {
     public static func parse(
         _ bytes: [UInt8],
