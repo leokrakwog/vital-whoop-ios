@@ -60,7 +60,7 @@ public enum Whoop5R26OpticalAnalyzer {
         // encoded integer stream only; they do not imply sample rate or sensor quality.
         let deltas = ordered.flatMap { window in
             zip(window.1.reconstructedRawSamples, window.1.reconstructedRawSamples.dropFirst())
-                .map { $1 - $0 }
+                .map { $0.1 - $0.0 }
         }
         let transitions = zip(ordered, ordered.dropFirst()).filter { pair in
             guard let previous = pair.0.0.recordIndex,
