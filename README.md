@@ -18,7 +18,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Broad BLE discovery fallback; devices advertising the WHOOP service or containing WHOOP in their name are ranked first.
 - Reads and displays standard Device Information Service manufacturer, model, hardware revision and firmware revision; serial number is not read or stored. Physical acquisition and history transfer have been exercised on WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0.
 - Bounded automatic reconnect after the user explicitly selects a peripheral; explicit disconnect clears the saved target and stops retries.
-- Subscribes to the four documented WHOOP 5.0 notification channels and uses the command characteristic for CLIENT_HELLO and the normal historical-read commands.
+- Subscribes to the four documented WHOOP 5.0 notification channels and uses the command characteristic for CLIENT_HELLO and the normal historical-read commands; when Device Information is readable, the handshake waits for firmware and hardware identity first.
 - Device diagnostics show per-channel notification counts and most recent receive times, reset for each BLE session; channel labels use distinct characteristic IDs (FD4B0003, FD4B0004, FD4B0005, FD4B0007).
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - Adds a dedicated protocol-capture JSON export reconstructed from saved BLE notification fragments. It includes complete CRC-valid type-47/49/56 frames with channel/timestamp and firmware metadata, while excluding type-40 HR/RR, decoded samples, Bluetooth device ID and serial number.
