@@ -213,6 +213,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func decoderVersion(for record: Whoop5HistoricalRecord) -> Int {
+        if record.layout == 18, record.header != nil, case .r18 = record.payload {
+            return 2
+        }
+        return 1
+    }
+
     /// Stores one parsed type-47 record and keeps its complete frame/channel provenance.
     /// This passive receive path deliberately does not advance the historical-sync cursor.
     func ingestHistoricalRecord(
@@ -240,7 +247,7 @@ final class AppModel: ObservableObject {
         let stored = StoredWhoopHistoricalRecord(
             deviceID: deviceID, receivedAt: receivedAt,
             serviceUUID: serviceUUID, characteristicUUID: characteristicUUID,
-            record: record
+            record: record, decoderVersion: decoderVersion(for: record)
         )
         queuePersistence(historicalRecords: [stored])
     }
@@ -347,7 +354,8 @@ final class AppModel: ObservableObject {
                     receivedAt: staged.receivedAt,
                     serviceUUID: staged.serviceUUID,
                     characteristicUUID: staged.characteristicUUID,
-                    record: staged.record
+                    record: staged.record,
+                    decoderVersion: decoderVersion(for: staged.record)
                 )
             }
 
