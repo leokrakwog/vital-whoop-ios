@@ -10,6 +10,14 @@
 
 The raw capture contains personal physiological data and is intentionally not committed to this repository. The repository records only structural observations and synthetic, non-personal unit-test fixtures.
 
+## R18 band-state byte and Sleep-screen coverage (build 38)
+
+The 124-byte R18 record contains an additional byte at frame offset 81. VITAL now preserves the complete byte and exposes the current reverse-engineered fields as raw values: bits 4–5 = coarse band state (0 wake / 1 still / 2 asleep / 3 up), bits 0–1 = on-wrist/validity code, bits 2–3 = wake-quality code, bits 6–7 reserved/unknown. These are diagnostic fields, not REM/light/deep stages.
+
+The Sleep screen displays counts and the first/last timestamp for decoded R18 band-state samples. No sleep session, sleep duration, stage breakdown or Readiness input is synthesized from this byte. Unknown field semantics remain raw, and the on-wrist code is shown only as non-zero coverage rather than asserting a specific worn/unworn meaning.
+
+Build 38 raises the decoder version to 4. On connection to the exact 50.44.1.0 / WG50_r45 profile, existing 124-byte R18 rows with an older decoder version are re-read from their original CRC-validated raw frames, so the band-state byte and corrected RR millisecond representation become available without asking the strap to resend already stored data.
+
 ## Standard 0x2A37 RR transport parity (VITAL 0.16.12, build 35)
 
 The separate VITAL data archive exported at 2026-12-30 10:35:13 UTC contains standard Heart Rate Measurement notifications (0x2A37) and parsed R18 history from the same physical device. A byte-level comparison was performed before applying any unit conversion:
