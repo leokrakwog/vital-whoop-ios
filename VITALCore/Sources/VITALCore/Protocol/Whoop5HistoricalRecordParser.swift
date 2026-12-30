@@ -1,10 +1,12 @@
 import Foundation
 
-/// Selects whether firmware-reference semantics may be applied to received history frames.
-/// The on-device pipeline uses opaqueOnly until packet layouts are captured from the target strap.
+/// Selects which historical packet-47 layouts may be interpreted on-device.
 public enum Whoop5HistoricalDecodingPolicy: Sendable, Equatable {
     case opaqueOnly
     case referenceBaseline
+    /// Target-specific allowlist backed by a physical 50.44.1.0 / WG50_r45 capture.
+    /// Only the exact R18 envelope is enabled; all other layouts remain opaque.
+    case firmware504410R18
 }
 
 public enum Whoop5HistoricalRecordError: Error, Equatable, Sendable {
@@ -104,9 +106,8 @@ public struct Whoop5HistoricalRecord: Codable, Sendable, Equatable {
 }
 
 /// Structural parser for reference packet-47 R16/R17/R18/R20/R21/R22/R26 layouts.
-/// Live ingestion enforces opaqueOnly until layouts are matched to the physical firmware.
-/// The shared reference baseline is 50.42.1.0; this is not proof of unchanged
-/// layout availability on target firmware 50.41.1.0.
+/// The target-specific 50.44.1.0 policy enables only the observed R18 envelope;
+/// RR word semantics remain diagnostic and are not an analytics input.
 public enum Whoop5HistoricalRecordParser {
     private static let lengths: [UInt8: Int] = [
         16: 1_584, 17: 240, 18: 124, 20: 2_140,
@@ -128,6 +129,9 @@ public enum Whoop5HistoricalRecordParser {
         guard b.count >= 11 else { throw Whoop5HistoricalRecordError.malformedFrame }
         let layout = b[9]
         guard policy != .opaqueOnly else {
+            return Whoop5HistoricalRecord(layout: layout, header: nil, payload: .opaque, rawFrame: b)
+        }
+        if policy == .firmware504410R18 && (layout != 18 || b[10] != 0x80) {
             return Whoop5HistoricalRecord(layout: layout, header: nil, payload: .opaque, rawFrame: b)
         }
         guard let expected = lengths[layout], b.count == expected else {
