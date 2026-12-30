@@ -1,13 +1,13 @@
 # VITAL
 
-## Latest milestone: 0.16.18 (build 41)
+## Latest milestone: 0.16.19 (build 42)
 
-The physical WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 profile has target-gated structural decoding for R18 and R26 history records. R26 contributes 25 reconstructed raw optical codes per record, but wavelengths, calibration and signal-acceptance vocabulary remain unresolved. VITAL exposes structural coverage only; it does not calculate SpO2 or use R26 for sleep, HRV or Readiness. R20, R21 and other firmware profiles remain opaque until separately validated.
+The physical WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 profile has target-gated structural decoding for R18 and R26 history records. The latest full device archive contains 58 R26 records across two bursts (1,450 raw codes total), with the original 88-byte frames retained. R26 remains uncalibrated: VITAL does not infer wavelengths, SpO2, sleep, HRV or Readiness from these values. R20, R21 and other firmware profiles remain opaque until separately validated.
 
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.16.17 (build 40)
+## Core feature set
 
 - Read-only GET_DATA_RANGE preflight on the validated firmware profile; reports unread ring-buffer pages and always falls back to the normal history request.
 
@@ -33,9 +33,9 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Original custom-channel notification payloads are archived in SQLite before interpretation.
 - Adds a dedicated protocol-capture JSON export reconstructed from saved BLE notification fragments. It includes complete CRC-valid type-47/49/56 frames with channel/timestamp and firmware metadata, while excluding type-40 HR/RR, decoded samples, Bluetooth device ID and serial number.
 - WHOOP 5/MG realtime packet type 40 has a pure-Swift HR/RR decoder; valid samples enter SQLite with the original proprietary GATT channel, strap timestamp and separately recorded phone receive time.
-- Offline/reference packet-47 structural parsers support R16/R17 ECG, R18, R20 optical, R21 inertial, R22 queued-channel and R26 optical layouts. A physical WHOOP 5.0 capture validates the 124-byte R18 envelope for firmware 50.44.1.0 / hardware WG50_r45; only that exact profile enables R18 diagnostic decoding. Previously stored opaque R18 frames are re-decoded in place when that identity is confirmed. Other layouts and firmware remain opaque, and historical RR words are not promoted to PRV/HRV/Readiness.
+- Offline/reference packet-47 structural parsers support R16/R17 ECG, R18, R20 optical, R21 inertial, R22 queued-channel and R26 optical layouts. Physical WHOOP 5.0 captures validate the 124-byte R18 and 88-byte R26 envelopes for firmware 50.44.1.0 / hardware WG50_r45; only that exact profile enables R18/R26 diagnostic decoding. Previously stored opaque R18/R26 frames are re-decoded in place while preserving original bytes and provenance. R20/R21, other layouts and unknown firmware remain opaque, and historical RR words are not promoted to PRV/HRV/Readiness.
 - Extends atomic historical-chunk commits to include typed records, raw frames, scalar samples and the opaque cursor in one transaction. Passive type-47 reception stores records without changing any cursor.
-- Upgrades JSON archive to schema v2 with historical-record backup/restore while accepting schema-v1 archives without that field.
+- Uses JSON archive schema v3 with historical-record backup/restore and validated personal settings; schema-v1/2 archives remain importable.
 - Implements the WHOOP 5 session and historical-read flow: CLIENT_HELLO, command 22 SEND_HISTORICAL_DATA, type-49 START/END/COMPLETE boundaries and command 23 per-chunk ACK.
 - Extracts the exact eight-byte HISTORY_END token from raw frame bytes 21..<29 only when all bytes precede the verified CRC32 trailer.
 - Serializes historical record/metadata events and commits each END-delimited chunk, the complete raw END frame and the opaque token atomically to SQLite before sending the ACK with GATT write-response confirmation.

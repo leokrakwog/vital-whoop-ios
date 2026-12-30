@@ -1,5 +1,17 @@
 # VITAL — source audit and implementation decisions
 
+## Updated full R26 archive — 2026-12-30
+
+The VITAL 0.16.18 (build 41) export created at 2026-12-30 12:24:38 UTC contains 3,105 typed historical records: 3,047 R18 records at decoder version 5 and 58 R26 records at decoder version 2. The R26 decoder version 2 is intentional; decoder versions are layout-specific, so the different R18 and R26 values are not a migration mismatch.
+
+All 58 R26 records have unique record IDs, the target characteristic, an 88-byte original frame and a typed `r26` payload. Their 25-value reconstructed windows total 1,450 raw codes. The two observed bursts contain 18 records (burst counter 39; indexes 5,301,876–5,301,893) and 40 records (burst counter 44; indexes 5,307,685–5,307,724). There are 56 consecutive index transitions among 57 adjacent ordered records; the single discontinuity separates the two bursts.
+
+An independent recomputation from the exported payloads gives raw base-code minimum 125,936, median 154,827.5 (displayed by the UI as 154,828) and maximum 269,998. The 58 motion-summary words are distinct; 25 on-wrist summary bytes and 15 signal-acceptance bytes are nonzero; all 58 padding bytes are zero. These counters describe raw bytes only and do not assign physiological meaning to the flags.
+
+The archive contains 1,683 physiological samples and 4,927 raw BLE frames at export time. The preceding Device screenshot displayed 1,674 samples and 4,922 frames; the export includes exactly nine later samples and five later raw frames. Recounting at 2026-12-30 12:23:31 UTC reproduces the screenshot counters exactly, so the difference is explained by live ingestion between screenshot and export rather than lost or duplicated rows. All 1,683 samples reference an existing raw-frame ID.
+
+The archive and SQLite record model preserve all 58 original R26 frames separately from physiological samples. No R26-derived physiological samples are created, and no wavelength, calibration, SpO2, sleep, HRV, Readiness or Recovery interpretation is supported by this capture.
+
 ## WHOOP 5 R26 physical structural validation — 50.44.1.0 / WG50_r45
 
 The VITAL export produced by app version 0.16.12 (build 35) contains 18 type-47/R26 records from the user's physical WHOOP 5.0. All 18 frames are 88 bytes, pass the format-1 header CRC16 and body CRC32 checks, carry marker 0x80, and have consecutive record indexes with header timestamps advancing by one second. Each frame has the documented fixed envelope, a u32 raw base code, 24 signed 16-bit deltas, a two-byte burst field, and raw footer values. The observed R26 burst windows are retained as one base plus 24 adjacent deltas (25 reconstructed codes); no attempt is made to recover information lost to delta clipping.

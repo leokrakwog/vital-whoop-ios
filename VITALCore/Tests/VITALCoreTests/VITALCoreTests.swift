@@ -943,6 +943,50 @@ final class DailySnapshotRepositoryTests: XCTestCase {
 }
 
 final class SQLiteRepositoryTests: XCTestCase {
+    private func makeStoredR26Record(
+        deviceID: String = "whoop-r26-archive-test",
+        recordIndex: UInt32 = 1_234,
+        timestampSeconds: UInt32 = 1_700_000_000,
+        burstCounter: UInt16 = 39,
+        rawBaseValue: UInt32 = 147_954,
+        onWristSummaryRaw: UInt8 = 1,
+        signalAcceptanceRaw: UInt8 = 0
+    ) throws -> StoredWhoopHistoricalRecord {
+        var b = [UInt8](repeating: 0, count: 88)
+        b[8] = 47; b[9] = 26; b[10] = 0x80
+        put32(recordIndex, &b, 11)
+        put32(timestampSeconds, &b, 15)
+        put16(25, &b, 19)
+        put16(burstCounter, &b, 21)
+        put32(rawBaseValue, &b, 23)
+        put16(UInt16(bitPattern: 190), &b, 27)
+        put16(UInt16(bitPattern: -462), &b, 29)
+        put32(0x3BC8_0000, &b, 75)
+        put16(2_912, &b, 79)
+        b[81] = onWristSummaryRaw
+        b[82] = signalAcceptanceRaw
+        b[83] = 0
+
+        let inner = Array(b[8..<84])
+        b[0] = 0xAA; b[1] = 0x01
+        put16(UInt16(inner.count + 4), &b, 2)
+        put16(Whoop5FrameDecoder.crc16Modbus(Array(b[0..<6])), &b, 6)
+        put32(Whoop5FrameDecoder.crc32(inner), &b, 84)
+
+        let parsed = try Whoop5HistoricalRecordParser.parse(
+            Whoop5FrameDecoder.decode(b),
+            policy: .firmware504410R18R26
+        )
+        return StoredWhoopHistoricalRecord(
+            deviceID: deviceID,
+            receivedAt: Date(timeIntervalSince1970: TimeInterval(timestampSeconds) + 10),
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            record: parsed,
+            decoderVersion: 2
+        )
+    }
+
     private func temporaryDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("VITALSQLiteTests-\(UUID().uuidString)", isDirectory: true)
@@ -1585,6 +1629,111 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
             return XCTFail("Expected persisted R18 decoding")
         }
         XCTAssertEqual(summary.heartRateBPM, 71)
+    }
+
+    func testR26DiagnosticsReportRawCoverageAcrossBurstsAndIndexGaps() throws {
+        let records = [
+            try makeStoredR26Record(
+                recordIndex: 100, timestampSeconds: 1_700_000_000,
+                burstCounter: 39, rawBaseValue: 100_000,
+                onWristSummaryRaw: 1
+            ),
+            try makeStoredR26Record(
+                recordIndex: 101, timestampSeconds: 1_700_000_001,
+                burstCounter: 39, rawBaseValue: 200_000,
+                onWristSummaryRaw: 1, signalAcceptanceRaw: 1
+            ),
+            try makeStoredR26Record(
+                recordIndex: 110, timestampSeconds: 1_700_000_010,
+                burstCounter: 44, rawBaseValue: 150_000
+            )
+        ]
+
+        guard let diagnostics = Whoop5R26OpticalAnalyzer.analyze(records: records) else {
+            return XCTFail("Expected R26 raw diagnostics")
+        }
+        XCTAssertEqual(diagnostics.recordCount, 3)
+        XCTAssertEqual(diagnostics.rawSampleCount, 75)
+        XCTAssertEqual(diagnostics.distinctBurstCount, 2)
+        XCTAssertEqual(diagnostics.recordTransitionCount, 2)
+        XCTAssertEqual(diagnostics.consecutiveRecordTransitions, 1)
+        XCTAssertEqual(diagnostics.minimumBaseCode, 100_000)
+        XCTAssertEqual(diagnostics.medianBaseCode ?? 0, 150_000, accuracy: 0.001)
+        XCTAssertEqual(diagnostics.maximumBaseCode, 200_000)
+        XCTAssertEqual(diagnostics.nonzeroOnWristSummaryCount, 2)
+        XCTAssertEqual(diagnostics.nonzeroSignalAcceptanceCount, 1)
+        XCTAssertEqual(diagnostics.nonzeroPaddingCount, 0)
+    }
+
+    func testPreviouslyOpaqueR26RecordCanBeRedecodedAndSurvivesDatabaseAndArchiveRoundTrips() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = try makeStoredR26Record()
+        let frame = try Whoop5FrameDecoder.decode(Array(source.rawFrame))
+        let opaqueParsed = try Whoop5HistoricalRecordParser.parse(frame, policy: .opaqueOnly)
+        let opaque = StoredWhoopHistoricalRecord(
+            id: source.id,
+            deviceID: source.deviceID,
+            receivedAt: source.receivedAt,
+            serviceUUID: source.serviceUUID,
+            characteristicUUID: source.characteristicUUID,
+            record: opaqueParsed,
+            decoderVersion: 1
+        )
+
+        do {
+            let repository = try DailySnapshotRepository(directoryURL: directory)
+            try await repository.save(historicalRecords: [opaque])
+            let targetParsed = try Whoop5HistoricalRecordParser.parse(
+                frame, policy: .firmware504410R18R26
+            )
+            let refreshed = StoredWhoopHistoricalRecord(
+                id: opaque.id,
+                deviceID: opaque.deviceID,
+                receivedAt: opaque.receivedAt,
+                serviceUUID: opaque.serviceUUID,
+                characteristicUUID: opaque.characteristicUUID,
+                record: targetParsed,
+                decoderVersion: 2
+            )
+            try await repository.updateDecodedHistoricalRecords([refreshed])
+        }
+
+        let reopened = try DailySnapshotRepository(directoryURL: directory)
+        let records = try await reopened.historicalRecords(deviceID: source.deviceID, limit: 10)
+        XCTAssertEqual(records.count, 1)
+        guard let stored = records.first else {
+            return XCTFail("Expected the persisted R26 record")
+        }
+        XCTAssertEqual(stored.id, source.id)
+        XCTAssertEqual(stored.rawFrame, source.rawFrame)
+        XCTAssertEqual(stored.receivedAt, source.receivedAt)
+        XCTAssertEqual(stored.serviceUUID, source.serviceUUID)
+        XCTAssertEqual(stored.characteristicUUID, source.characteristicUUID)
+        XCTAssertEqual(stored.decoderVersion, 2)
+        XCTAssertEqual(stored.recordIndex, 1_234)
+        guard case .r26(let optical) = stored.payload else {
+            return XCTFail("Expected persisted R26 decoding")
+        }
+        XCTAssertEqual(optical.burstCounter, 39)
+        XCTAssertEqual(optical.rawBaseValue, 147_954)
+        XCTAssertEqual(
+            Array(optical.reconstructedRawSamples.prefix(3)),
+            [147_954, 148_144, 147_682]
+        )
+
+        let archive = VITALDataArchive(
+            appVersion: "0.16.19 (build 42)",
+            snapshots: [],
+            samples: [],
+            rawFrames: [],
+            historicalRecords: records
+        )
+        let archiveRoundTrip = try VITALDataArchive.decodeJSON(archive.jsonData())
+        XCTAssertEqual(archiveRoundTrip.historicalRecords.count, 1)
+        XCTAssertEqual(archiveRoundTrip.historicalRecords.first?.rawFrame, source.rawFrame)
+        XCTAssertEqual(archiveRoundTrip.historicalRecords.first?.payload, source.payload)
+        XCTAssertEqual(archiveRoundTrip.historicalRecords.first?.decoderVersion, 2)
     }
 
     func testCompletedHistoricalChunkBatchPersistsEndMetadataAndRecordsTogether() async throws {

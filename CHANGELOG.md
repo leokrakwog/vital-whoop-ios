@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.19 (build 42)
+
+- Adds SQLite-reopen and portable-archive round-trip tests for opaque-to-typed R26 re-decoding, proving the 88-byte raw frame, record ID, channel and phone receive timestamp remain unchanged.
+- Adds raw-diagnostics regression coverage for two bursts, record-index gaps, 25 reconstructed codes per record, base-code summaries and raw footer counters.
+- Audits the updated 2026-12-30 physical archive: 58 CRC-validated R26 frames across burst counters 39 and 44, 1,450 reconstructed raw codes, and 56 consecutive transitions across 57 record adjacencies.
+- Confirms R26 decoder version 2 is intentional and independent of R18 decoder version 5; no optical values are calibrated or promoted to physiological samples.
+- Updates the storage, roadmap and research documentation to reflect the full archive and current schema compatibility.
+
 ## 0.16.18 (build 41)
 
 - Enables target-gated R26 decoding only for WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, backed by 18 physical 88-byte R26 frames with valid CRCs, marker 0x80, consecutive record indexes and one-second header timestamps.

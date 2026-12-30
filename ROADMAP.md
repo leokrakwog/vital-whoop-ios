@@ -37,12 +37,13 @@
 - [x] Add strict structural parsing for documented packet-47 R18/R20/R21/R26 shapes, with exact-length and sample-count bounds and opaque fallback for unknown variants.
 - [x] Activate only the R18 packet-47 structural parser for WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, gated by exact firmware, hardware, 124-byte length and marker 0x80 from the physical capture.
 - [x] Re-decode already-persisted opaque R18 frames in-place after the matching firmware/hardware identity is confirmed, preserving raw frames and provenance.
-- [x] Validate the R26 88-byte envelope on the physical 50.44.1.0 / WG50_r45 export (18 CRC-valid frames, marker 0x80, consecutive record indexes and one-second header timestamps); expose raw codes only.
+- [x] Validate the R26 88-byte envelope on physical 50.44.1.0 / WG50_r45 captures; the updated full archive contains 58 CRC-valid frames across two bursts, with 1,450 raw codes and no nonzero padding; expose raw codes only.
+- [x] Verify opaque-to-typed R26 persistence across SQLite reopen and JSON archive round-trip, retaining frame bytes, identity and receive-time provenance.
 - [ ] Validate R20/R21 and unknown-layout handling against physical captures from each supported firmware version; synthetic tests alone are not device validation.
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.
 - [x] Add a testable type-49 reference-baseline classifier and bounded START/END/COMPLETE chunk accumulator in VITALCore.
-- [x] Keep unvalidated type-47 historical payloads opaque on-device; permit only the target-validated R18 profile while preserving the original raw frame. Type-49 START/END/COMPLETE handling remains enabled.
+- [x] Keep unvalidated type-47 historical payloads opaque on-device; permit only the target-validated R18/R26 formats for 50.44.1.0 / WG50_r45 while preserving original raw frames. Type-49 START/END/COMPLETE handling remains enabled.
 - [x] Extract the exact eight-byte HISTORY_END token from raw bytes 21..<29 only when the entire token precedes the CRC32 trailer.
 - [x] Implement the normal history command flow: CLIENT_HELLO, SEND_HISTORICAL_DATA (22), and per-chunk HISTORICAL_DATA_RESULT (23).
 - [x] Serialize historical receive events and commit each END chunk, complete raw boundary frame and opaque token atomically in SQLite before sending ACK 23.
@@ -55,7 +56,7 @@
 - [x] Decode the R18 header and structural fields on device for firmware 50.44.1.0 / WG50_r45; R18 RR words remain diagnostic-only pending independent semantic validation.
 - [x] Decode R26 on device for the exact 50.44.1.0 / WG50_r45 profile, retaining raw optical codes and footer metadata without calibration or physiology.
 - [ ] Decode R20/R21 layouts on device only after matching target-firmware captures validate their offsets and semantics.
-- [x] Include historical records in portable archive schema v2 and preserve schema-v1 import compatibility.
+- [x] Include historical records and validated user settings in portable archive schema v3; preserve schema-v1/2 import compatibility.
 - [x] Add a dedicated, bounded protocol-capture export for incoming complete history/protocol frames; malformed and incomplete frames are not promoted to capture records.
 - [ ] Define retention, export-size limits and backup policies for long-term raw captures.
 
