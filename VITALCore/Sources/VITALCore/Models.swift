@@ -117,6 +117,45 @@ public struct MetricBaseline: Codable, Sendable, Equatable {
     }
 }
 
+public struct MetricBaselineCoverage: Codable, Sendable, Equatable {
+    public var sampleCount: Int
+    public var windowDays: Int
+    public var confidence: ConfidenceLevel
+
+    public init(sampleCount: Int, windowDays: Int, confidence: ConfidenceLevel) {
+        self.sampleCount = max(0, sampleCount)
+        self.windowDays = max(1, windowDays)
+        self.confidence = confidence
+    }
+
+    /// Seven distinct completed days are the minimum for a usable personal baseline.
+    public var isReady: Bool { sampleCount >= 7 }
+
+    /// Percentage of completed days with a valid sample, clamped to 0...100.
+    public var coveragePercent: Double {
+        min(100, max(0, Double(sampleCount) / Double(max(1, windowDays)) * 100))
+    }
+}
+
+public struct PersonalBaselineAssessment: Codable, Sendable, Equatable {
+    public var hrvRMSSD: MetricBaselineCoverage
+    public var restingHeartRate: MetricBaselineCoverage
+    public var respiratoryRate: MetricBaselineCoverage
+    public var windowDays: Int
+
+    public init(
+        hrvRMSSD: MetricBaselineCoverage,
+        restingHeartRate: MetricBaselineCoverage,
+        respiratoryRate: MetricBaselineCoverage,
+        windowDays: Int = 28
+    ) {
+        self.hrvRMSSD = hrvRMSSD
+        self.restingHeartRate = restingHeartRate
+        self.respiratoryRate = respiratoryRate
+        self.windowDays = max(1, windowDays)
+    }
+}
+
 public struct PersonalBaseline: Codable, Sendable, Equatable {
     public var hrvRMSSD: MetricBaseline?
     public var restingHeartRate: MetricBaseline?

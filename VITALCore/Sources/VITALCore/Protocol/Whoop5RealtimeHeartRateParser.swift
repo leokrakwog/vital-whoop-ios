@@ -7,8 +7,8 @@ public enum Whoop5RealtimeHeartRateError: Error, Equatable {
 }
 
 /// Decoded WHOOP 5/MG packet-type 40 live heart-rate record.
-/// RR words in this proprietary packet use 1/1024-second ticks, unlike the
-/// observed WHOOP 5 non-SIG millisecond values on standard characteristic 0x2A37.
+/// WHOOP 5 type-40 and R18 RR words use milliseconds. This is separate from
+/// generic BLE 0x2A37 measurements, whose default parser follows SIG 1/1024-second ticks.
 public struct Whoop5RealtimeHeartRateMeasurement: Codable, Sendable, Equatable {
     public let timestamp: Date
     public let rawTimestampSeconds: UInt32
@@ -77,8 +77,7 @@ public enum Whoop5RealtimeHeartRateParser {
             let word = readUInt16LE(bytes, at: 18 + index * 2)
             rawWords.append(word)
             guard word > 0 else { continue }
-            let milliseconds = (UInt32(word) * 1_000 + 512) / 1_024
-            rrMilliseconds.append(Double(milliseconds))
+            rrMilliseconds.append(Double(word))
         }
 
         return Whoop5RealtimeHeartRateMeasurement(

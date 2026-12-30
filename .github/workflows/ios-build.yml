@@ -33,11 +33,23 @@ jobs:
           uname -m
           xcodebuild -version
           xcodebuild -showsdks
-      - name: Install XcodeGen
+      - name: Install pinned universal XcodeGen
+        timeout-minutes: 5
         run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
+          set -euo pipefail
+          VERSION="2.49.1"
+          ARCHIVE="$RUNNER_TEMP/xcodegen.zip"
+          INSTALL_ROOT="$RUNNER_TEMP/xcodegen-release"
+          PREFIX="$RUNNER_TEMP/xcodegen-prefix"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${VERSION}/xcodegen.zip" \
+            --output "$ARCHIVE"
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $ARCHIVE" | shasum -a 256 --check
+          mkdir -p "$INSTALL_ROOT" "$PREFIX"
+          unzip -q "$ARCHIVE" -d "$INSTALL_ROOT"
+          "$INSTALL_ROOT/xcodegen/install.sh" "$PREFIX"
+          echo "$PREFIX/bin" >> "$GITHUB_PATH"
+          export PATH="$PREFIX/bin:$PATH"
           xcodegen --version
       - name: Build and package unsigned IPA
         run: bash scripts/build_unsigned_ipa.sh

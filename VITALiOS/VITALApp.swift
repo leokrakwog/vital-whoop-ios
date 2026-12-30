@@ -23,6 +23,20 @@ struct VITALApp: App {
                         characteristicUUID: event.characteristicUUID
                     )
                 }
+                .onReceive(scanner.historicalRecordEvents) { event in
+                    model.enqueueHistoricalRecord(event)
+                }
+                .onReceive(scanner.historicalMetadataEvents) { event in
+                    model.enqueueHistoricalMetadata(event) { token in
+                        scanner.acknowledgeHistoricalChunk(token)
+                    }
+                }
+                .onChange(of: scanner.firmwareRevision) { _ in
+                    reDecodeStoredWhoopHistoryIfReady()
+                }
+                .onChange(of: scanner.hardwareRevision) { _ in
+                    reDecodeStoredWhoopHistoryIfReady()
+                }
                 .onReceive(scanner.$latestWhoopRawNotification.compactMap { $0 }) { event in
                     model.ingestWhoopRawNotification(
                         payload: event.payload,
@@ -38,6 +52,19 @@ struct VITALApp: App {
                     Task { await model.flushPendingSave() }
                 }
                 .preferredColorScheme(.dark)
+        }
+    }
+
+    private func reDecodeStoredWhoopHistoryIfReady() {
+        guard let deviceID = scanner.connectedDeviceIdentifier,
+              scanner.firmwareRevision == "50.44.1.0",
+              scanner.hardwareRevision == "WG50_r45" else { return }
+        Task {
+            await model.redecodeStoredWhoopHistory(
+                deviceID: deviceID,
+                firmwareRevision: scanner.firmwareRevision,
+                hardwareRevision: scanner.hardwareRevision
+            )
         }
     }
 }

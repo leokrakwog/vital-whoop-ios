@@ -3,6 +3,10 @@ import Combine
 import UniformTypeIdentifiers
 
 struct DeviceView: View {
+    private func channelLabel(_ uuid: String) -> String {
+        uuid.split(separator: "-").first.map { String($0).uppercased() } ?? uuid.uppercased()
+    }
+
     private func infoRow(_ title: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(title)
@@ -148,7 +152,7 @@ struct DeviceView: View {
                     }
                     if !scanner.whoopCharacteristics.isEmpty {
                         Panel {
-                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Ispezione GATT e notifiche passive · il canale comando non viene mai scritto")
+                            SectionHeading(title: "Caratteristiche WHOOP rilevate", subtitle: "Canali di notifica e caratteristica comando del servizio GATT proprietario.")
                             ForEach(scanner.whoopCharacteristics, id: \.self) { uuid in
                                 HStack {
                                     Text(uuid)
@@ -163,7 +167,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Protocollo WHOOP 5",
-                            subtitle: "Ricezione passiva dei canali fd4b · i payload originali vengono archiviati prima dell'interpretazione."
+                            subtitle: "Handshake WHOOP 5, richiesta storico e ACK per chunk dopo il commit SQLite. I layout fisiologici non ancora verificati restano raw."
                         )
                         HStack(spacing: 12) {
                             protocolCounter("Notifiche", value: scanner.whoopNotificationsReceived)
@@ -172,19 +176,164 @@ struct DeviceView: View {
                         }
                         Text(scanner.activeNotificationChannels.isEmpty
                              ? "Nessun canale proprietario attivo."
-                             : "Canali attivi: \(scanner.activeNotificationChannels.map { String($0.suffix(4)) }.joined(separator: " · "))")
+                             : "Canali attivi: \(scanner.activeNotificationChannels.map { channelLabel($0) }.joined(separator: " · "))")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(VITALTheme.muted)
+                        if !scanner.activeNotificationChannels.isEmpty {
+                            VStack(alignment: .leading, spacing: 7) {
+                                ForEach(scanner.activeNotificationChannels, id: \.self) { uuid in
+                                    HStack(spacing: 8) {
+                                        Text("Canale \(channelLabel(uuid))")
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        Spacer()
+                                        Text("\(scanner.whoopNotificationsByChannel[uuid, default: 0]) notifiche")
+                                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(VITALTheme.accent)
+                                        Text(
+                                            scanner.whoopLastNotificationByChannel[uuid]
+                                                .map { $0.formatted(date: .omitted, time: .standard) }
+                                                ?? "in attesa"
+                                        )
+                                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(VITALTheme.muted)
+                                    }
+                                }
+                            }
+                            .padding(.top, 2)
+                        }
+                        Text(scanner.whoopHistorySyncStatus)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(scanner.whoopHistorySyncReady ? VITALTheme.accent : VITALTheme.muted)
+                        Text(scanner.whoopDataRangeStatus)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(VITALTheme.muted)
+                        if let range = scanner.whoopDataRangeSummary {
+                            Text("Pagine non ancora drenate: \(range.pagesBehind) / \(range.ringCapacity). È la coda del buffer circolare, non la quantità totale di sonno o storico disponibile.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(VITALTheme.muted)
+                        }
+                        HStack(spacing: 10) {
+                            Button {
+                                scanner.requestHistoricalSync()
+                            } label: {
+                                Label("Sincronizza storico WHOOP", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(VITALTheme.accent)
+                            .foregroundStyle(.black)
+                            .disabled(!scanner.whoopHistorySyncReady || scanner.isWhoopHistorySyncActive)
+
+                            Text("ACK \(scanner.acknowledgedHistoricalChunks)")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(VITALTheme.accent)
+                        }
                         if let summary = scanner.latestWhoopFrameSummary {
                             Text(summary)
                                 .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(VITALTheme.accent)
-                        } else {
-                            Text("In attesa di notifiche WHOOP. La presenza del servizio GATT non garantisce che il firmware invii dati senza una sessione applicativa.")
-                                .font(.system(size: 11))
                                 .foregroundStyle(VITALTheme.muted)
                         }
                     }
+                    Panel {
+                        SectionHeading(
+                            title: "Cattura diagnostica protocollo",
+                            subtitle: "Esporta frame storici WHOOP completi e validati per l'analisi del firmware."
+                        )
+                        Button {
+                            guard let deviceID = scanner.connectedDeviceIdentifier else { return }
+                            Task {
+                                await model.prepareWhoopProtocolCaptureExport(
+                                    deviceID: deviceID,
+                                    modelNumber: scanner.deviceModelNumber,
+                                    hardwareRevision: scanner.hardwareRevision,
+                                    firmwareRevision: scanner.firmwareRevision
+                                )
+                            }
+                        } label: {
+                            HStack {
+                                if model.isPreparingProtocolCapture {
+                                    ProgressView().tint(.black)
+                                } else {
+                                    Image(systemName: "waveform.path.ecg")
+                                }
+                                Text(model.isPreparingProtocolCapture ? "Preparazione cattura…" : "Esporta cattura protocollo WHOOP")
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(VITALTheme.accent)
+                        .foregroundStyle(.black)
+                        .disabled(model.isPreparingProtocolCapture || scanner.connectedDeviceIdentifier == nil)
+
+                        if let url = model.protocolCaptureExportURL {
+                            ShareLink(item: url, preview: SharePreview("VITAL WHOOP protocol capture")) {
+                                Label("Condividi cattura JSON", systemImage: "square.and.arrow.up")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(VITALTheme.accent)
+                        }
+                        Text(model.protocolCaptureStatus)
+                            .font(.system(size: 11))
+                            .foregroundStyle(VITALTheme.muted)
+                        Text("Include soltanto frame completi type 47/49/56 ricostruiti dalle notifiche salvate. Esclude i frame realtime type 40, HR/RR decodificati, campioni, seriale e identificativo Bluetooth del dispositivo. I frame storici raw possono comunque contenere dati fisiologici: condividi il file soltanto con chi deve analizzarli.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(VITALTheme.muted)
+                    }
+                    if let diagnostics = model.whoopR26OpticalDiagnostics {
+                        Panel {
+                            SectionHeading(
+                                title: "Finestre ottiche storiche · R26",
+                                subtitle: "WHOOP 5 · 25 codici raw per record · passo temporale non validato · nessuna unità calibrata"
+                            )
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(diagnostics.recordCount)")
+                                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    Text("record R26").font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(diagnostics.rawSampleCount)")
+                                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    Text("codici raw ricostruiti").font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(diagnostics.distinctBurstCount)")
+                                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    Text("burst distinti").font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+                                }
+                            }
+                            if let minCode = diagnostics.minimumBaseCode,
+                               let medianCode = diagnostics.medianBaseCode,
+                               let maxCode = diagnostics.maximumBaseCode {
+                                Text("Base raw min / mediana / max: \(minCode) / \(String(format: "%.0f", medianCode)) / \(maxCode)")
+                                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(VITALTheme.muted)
+                            }
+                            Text("Indici consecutivi: \(diagnostics.consecutiveRecordTransitions)/\(diagnostics.recordTransitionCount) · status raw distinti: \(diagnostics.distinctMotionSummaryRawCount) · padding non-zero: \(diagnostics.nonzeroPaddingCount)")
+                                .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            if let rawMin = diagnostics.minimumReconstructedCode,
+                               let rawMedian = diagnostics.medianReconstructedCode,
+                               let rawMax = diagnostics.maximumReconstructedCode {
+                                Text("Codici ricostruiti min / mediana / max: \(rawMin) / \(String(format: "%.1f", rawMedian)) / \(rawMax)")
+                                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(VITALTheme.muted)
+                            }
+                            Text("Delta raw · +\(diagnostics.positiveDeltaCount) / −\(diagnostics.negativeDeltaCount) / 0 \(diagnostics.zeroDeltaCount) · saturazioni Int16: +\(diagnostics.saturatedPositiveDeltaCount) / −\(diagnostics.saturatedNegativeDeltaCount)")
+                                .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            Text("Footer grezzi non-zero · on-wrist: \(diagnostics.nonzeroOnWristSummaryCount) · signal-acceptance: \(diagnostics.nonzeroSignalAcceptanceCount). Nessuna lunghezza d'onda o calibrazione, nessuna SpO2 e nessun uso per sonno, HRV o Readiness.")
+                                .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            if let first = diagnostics.firstRecordAt, let last = diagnostics.lastRecordAt {
+                                Text("Intervallo: \(first.formatted(date: .abbreviated, time: .shortened)) – \(last.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            }
+                        }
+                    }
+
                     Panel {
                         SectionHeading(title: "Simulatore locale", subtitle: "Genera campioni sintetici per verificare l'interfaccia senza il WHOOP.")
                         HStack(spacing: 8) {
@@ -240,6 +389,7 @@ struct DeviceView: View {
                         HStack(spacing: 14) {
                             Label("\(model.storedSampleCount) campioni", systemImage: "waveform.path")
                             Label("\(model.storedRawFrameCount) frame raw", systemImage: "internaldrive")
+                            Label("\(model.storedHistoricalRecordCount) record storici", systemImage: "clock.arrow.circlepath")
                         }
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(VITALTheme.accent)
@@ -250,7 +400,7 @@ struct DeviceView: View {
                     Panel {
                         SectionHeading(
                             title: "Esportazione dati",
-                            subtitle: "Crea un archivio JSON locale con snapshot, campioni fisiologici e payload BLE originali."
+                            subtitle: "Crea un backup locale con snapshot, campioni, payload BLE, record storici e impostazioni personali supportate."
                         )
                         Button {
                             Task { await model.prepareDataExport() }
@@ -303,13 +453,13 @@ struct DeviceView: View {
                         Text(model.archiveImportStatus)
                             .font(.system(size: 11))
                             .foregroundStyle(VITALTheme.muted)
-                        Text("I payload binari sono inclusi come Base64. Per evitare esportazioni eccessive, il file contiene al massimo gli ultimi 50.000 campioni e 50.000 frame.")
+                        Text("I payload binari sono inclusi come Base64. Il backup include al massimo gli ultimi 50.000 campioni, frame raw e record storici, oltre alla FC massima personale valida. In importazione le impostazioni del backup vengono applicate soltanto se sul dispositivo non esiste già un valore locale valido; gli identificativi Bluetooth restano esclusi.")
                             .font(.system(size: 10))
                             .foregroundStyle(VITALTheme.muted)
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL legge HR/RR e batteria standard e si iscrive passivamente ai canali di notifica WHOOP 5.0 quando esposti dal dispositivo. Ricompone i frame, decodifica il packet realtime type 40 e archivia frammenti, frame completi e campioni in SQLite. Non invia il client hello né comandi proprietari: la consegna live, la sessione applicativa e la compatibilità con firmware 50.41.1.0 vanno ancora verificate sul bracciale; lo storico type 47 e il backfill non sono ancora implementati.")
+                        Text("VITAL legge HR/RR, batteria e informazioni standard del dispositivo e decodifica il packet realtime WHOOP type 40. Dopo tutti e quattro i canali proprietari attivi, invia CLIENT_HELLO e, se accettato, SEND_HISTORICAL_DATA (22). Sul profilo fisico WG50_r45 / 50.44.1.0, R18 e R26 sono decodificati strutturalmente: R18 resta diagnostico e R26 conserva codici ottici raw senza calibrazione né interpretazione SpO2. Gli altri layout type 47 restano opachi. I metadata type 49 gestiscono START/END/COMPLETE; ogni END è salvato atomicamente con frame e token originali prima dell'ACK 23. Non vengono inviati comandi di cancellazione, trim o modifica distruttiva dello storico. Gli altri firmware richiedono catture e validazione separate.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }
