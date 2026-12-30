@@ -4,6 +4,7 @@
 
 - Validates the WHOOP 5.0 50.44.1.0 / WG50_r45 profile against a physical protocol capture containing 18 CRC-valid 124-byte R18 records with the expected marker and sequential record headers.
 - Enables R18 structural decoding only for that exact firmware/hardware pair; all other packet-47 layouts and firmware profiles remain raw.
+- Delays CLIENT_HELLO until readable firmware and hardware identity values are available, preventing the first history chunk from racing Device Information reads.
 - Keeps historical RR words diagnostic-only: they are not converted into physiological samples and do not feed PRV, HRV or Readiness.
 - Adds target-policy tests for R18 decoding, marker enforcement and opaque fallback for unvalidated layouts.
 - Shows the full short characteristic identifier (FD4B0003/0004/0005/0007) in Device diagnostics instead of the identical UUID suffix.
