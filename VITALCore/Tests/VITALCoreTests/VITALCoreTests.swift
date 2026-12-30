@@ -1297,6 +1297,52 @@ final class Whoop5HistoricalRecordParserTests: XCTestCase {
         }
     }
 
+    func testFirmware504410PolicyDecodesOnlyObservedR18Envelope() throws {
+        let capturedShape = try makeFrame(layout: 18, length: 124) { b in
+            self.put32(5_300_091, &b, 11)
+            self.put32(1_798_623_329, &b, 15)
+            b[22] = 75
+            b[23] = 2
+            self.put16(720, &b, 24)
+            self.put16(735, &b, 26)
+            b[36] = 0x02
+        }
+
+        let parsed = try Whoop5HistoricalRecordParser.parse(
+            capturedShape, policy: .firmware504410R18
+        )
+        XCTAssertEqual(parsed.header?.layout, 18)
+        XCTAssertEqual(parsed.header?.marker, 0x80)
+        XCTAssertEqual(parsed.header?.recordIndex, 5_300_091)
+        XCTAssertEqual(parsed.header?.timestampSeconds, 1_798_623_329)
+        guard case .r18(let summary) = parsed.payload else {
+            return XCTFail("Expected target-firmware R18 diagnostic decode")
+        }
+        XCTAssertEqual(summary.heartRateBPM, 75)
+        XCTAssertEqual(summary.rrRawWords, [720, 735])
+
+        let unvalidatedLayout = try makeFrame(layout: 20, length: 2_140)
+        let opaque = try Whoop5HistoricalRecordParser.parse(
+            unvalidatedLayout, policy: .firmware504410R18
+        )
+        XCTAssertNil(opaque.header)
+        XCTAssertEqual(opaque.payload, .opaque)
+    }
+
+    func testFirmware504410PolicyRequiresObservedR18Marker() throws {
+        let unexpectedMarker = try makeFrame(layout: 18, length: 124) { b in
+            b[10] = 0x81
+            b[22] = 75
+            b[23] = 1
+            self.put16(720, &b, 24)
+        }
+        let parsed = try Whoop5HistoricalRecordParser.parse(
+            unexpectedMarker, policy: .firmware504410R18
+        )
+        XCTAssertNil(parsed.header)
+        XCTAssertEqual(parsed.payload, .opaque)
+    }
+
     func testR20UsesSlotCountAndKeepsSignedOpticalCodesRaw() throws {
         let f = try makeFrame(layout: 20, length: 2_140) { b in
             b[26] = 2
