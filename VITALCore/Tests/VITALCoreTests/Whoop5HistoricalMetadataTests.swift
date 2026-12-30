@@ -238,8 +238,8 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
     func testWhoop5R18SensorAnalyzerRejectsImplausibleTemperatureForDisplay() {
         let summary = Whoop5R18Summary(
             heartRateBPM: 70, rrRawWords: [], rrIntervalsMilliseconds: [],
-            qualityFlagsRaw: 0, skinTemperatureRaw: 65_000,
-            auxiliaryTemperature1Raw: -2, spo2StatusRaw: 0
+            qualityFlagsRaw: 0, auxiliaryTemperature1Raw: -2,
+            skinTemperatureRaw: 65_000, spo2StatusRaw: 0
         )
         XCTAssertNil(summary.skinTemperatureCelsius)
         XCTAssertNil(summary.auxiliaryTemperature1Celsius)
