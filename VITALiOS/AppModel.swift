@@ -479,7 +479,7 @@ final class AppModel: ObservableObject {
             whoopBandStateDiagnostics = Whoop5BandStateAnalyzer.analyze(records: records)
         } catch {
             // Diagnostics must never interfere with a durable HISTORY_END commit or ACK.
-            storageStatus = "Storico salvato; diagnostica band-state non aggiornata: \\(error.localizedDescription)"
+            storageStatus = "Storico salvato; diagnostica band-state non aggiornata: \(error.localizedDescription)"
         }
     }
 
