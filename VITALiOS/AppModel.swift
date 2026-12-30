@@ -50,6 +50,7 @@ final class AppModel: ObservableObject {
     private var pendingHistoricalRecords: [StoredWhoopHistoricalRecord] = []
     private var historicalSyncAccumulators: [String: Whoop5HistoricalSyncAccumulator] = [:]
     private var historicalIngestionTask: Task<Void, Never>?
+    private var historicalRedecodeInFlightDeviceIDs = Set<String>()
     private var recentRRIntervals: [PhysiologicalSample] = []
     private var rrSequenceTracker = RRIntervalSequenceTracker()
     private var persistenceTask: Task<Void, Never>?
@@ -242,6 +243,70 @@ final class AppModel: ObservableObject {
             record: record
         )
         queuePersistence(historicalRecords: [stored])
+    }
+
+    /// Reinterprets previously downloaded opaque R18 records after the exact physical
+    /// firmware/hardware profile has been identified. No physiological samples are created.
+    func redecodeStoredWhoopR18History(
+        deviceID: String,
+        firmwareRevision: String?,
+        hardwareRevision: String?
+    ) async {
+        guard firmwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines) == "50.44.1.0",
+              hardwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines) == "WG50_r45",
+              !deviceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !historicalRedecodeInFlightDeviceIDs.contains(deviceID),
+              let repository else { return }
+
+        historicalRedecodeInFlightDeviceIDs.insert(deviceID)
+        defer { historicalRedecodeInFlightDeviceIDs.remove(deviceID) }
+
+        await historicalIngestionTask?.value
+        await flushPendingSave()
+
+        do {
+            let stored = try await repository.historicalRecords(deviceID: deviceID, limit: 50_000)
+            let notificationUUIDs = Set(Whoop5GATTProfile.notificationCharacteristicUUIDs.map { $0.lowercased() })
+            var updates: [StoredWhoopHistoricalRecord] = []
+            updates.reserveCapacity(stored.count)
+
+            for existing in stored where
+                existing.layout == 18 &&
+                existing.header == nil &&
+                existing.payload == .opaque &&
+                existing.serviceUUID.lowercased() == Whoop5GATTProfile.serviceUUID.lowercased() &&
+                notificationUUIDs.contains(existing.characteristicUUID.lowercased()) &&
+                existing.rawFrame.count == 124 {
+                do {
+                    let frame = try Whoop5FrameDecoder.decode(Array(existing.rawFrame))
+                    let parsed = try Whoop5HistoricalRecordParser.parse(
+                        frame, policy: .firmware504410R18
+                    )
+                    guard parsed.header != nil, case .r18 = parsed.payload else { continue }
+                    updates.append(
+                        StoredWhoopHistoricalRecord(
+                            id: existing.id,
+                            deviceID: existing.deviceID,
+                            receivedAt: existing.receivedAt,
+                            serviceUUID: existing.serviceUUID,
+                            characteristicUUID: existing.characteristicUUID,
+                            record: parsed,
+                            decoderVersion: 2
+                        )
+                    )
+                } catch {
+                    // A stored frame that fails current CRC/shape checks remains untouched and raw.
+                    continue
+                }
+            }
+
+            guard !updates.isEmpty else { return }
+            try await repository.updateDecodedHistoricalRecords(updates)
+            storedHistoricalRecordCount = try await repository.historicalRecordCount()
+            storageStatus = "Aggiornamento storico completato · \(updates.count) record R18 riletti · frame raw e provenienza invariati. RR storici solo diagnostici."
+        } catch {
+            storageStatus = "Aggiornamento decodifica R18 non riuscito: \(error.localizedDescription)"
+        }
     }
 
     /// Processes a validated type-49 boundary and returns the original END token only
