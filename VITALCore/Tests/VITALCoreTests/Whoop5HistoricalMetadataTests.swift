@@ -90,6 +90,7 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
         }
         XCTAssertEqual(summary.heartRateBPM, 87)
         XCTAssertEqual(summary.rrRawWords, [1_024, 512])
+        XCTAssertEqual(summary.rrIntervalsMilliseconds, [1_024, 512])
         XCTAssertEqual(summary.qualityFlagsRaw, 0x0F)
 
         let r26 = try makeHistoricalRecordFrame(layout: 26, totalLength: 88) { bytes in

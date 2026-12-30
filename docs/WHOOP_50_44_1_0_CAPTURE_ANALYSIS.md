@@ -10,18 +10,18 @@
 
 The raw capture contains personal physiological data and is intentionally not committed to this repository. The repository records only structural observations and synthetic, non-personal unit-test fixtures.
 
-## Standard 0x2A37 RR unit cross-validation (VITAL 0.16.12, build 35)
+## Standard 0x2A37 RR transport parity (VITAL 0.16.12, build 35)
 
-The separate VITAL data archive exported at 2026-12-30 10:35:13 UTC contains both the standard Heart Rate Measurement notifications (0x2A37) and the parsed R18 history from the same physical device. A byte-level comparison was performed before applying any unit conversion:
+The separate VITAL data archive exported at 2026-12-30 10:35:13 UTC contains standard Heart Rate Measurement notifications (0x2A37) and parsed R18 history from the same physical device. A byte-level comparison was performed before applying any unit conversion:
 
 - 464 standard 0x2A37 notification frames contained 636 raw RR words.
 - 983 R18 records contained 1,334 raw RR words.
 - 166 live RR packet sequences had an exact sequence match in the R18 record at the same whole-second timestamp or the immediately following second.
-- 162 of those sequences matched at the same second; four matched at the next second. Across the 228 RR words in those matched sequences, 222 matched at the same timestamp and the remaining six were in the next-second matches.
+- 162 of those sequences matched at the same second; four matched at the next second. Across the 228 RR words in those matched sequences, 222 matched at the same timestamp and six in the next-second matches.
 
-The compared values are the original little-endian 16-bit integers, not milliseconds calculated by either parser. This same-device comparison supports the interpretation that, on this exact firmware/hardware profile, standard 0x2A37 RR words use the Bluetooth SIG 1/1024-second tick unit. The one-second timing offset in four matching sequences is retained as an observed alignment tolerance, not explained as a protocol guarantee.
+This establishes that the two transports expose the same raw RR words on this device. It does NOT, by itself, determine their unit. WHOOP 5 protocol research independently identifies type-40 and R18 interval words as milliseconds on observed WHOOP 5 firmware; build 37 therefore keeps the exact 50.44.1.0 / WG50_r45 profile in milliseconds, consistent with the previously observed 50.41.1.0 profile. This is separate from the generic Bluetooth SIG parser, which still converts SIG-format RR ticks using 1000/1024.
 
-Build 36 therefore selects the SIG conversion only for firmware 50.44.1.0 with hardware WG50_r45. The previously observed 50.41.1.0 millisecond profile remains separate. Unknown WHOOP 5 firmware/hardware combinations do not feed RR into analytics until their unit is validated. R18 history remains diagnostic-only because the quality-flag semantics and historical-to-nightly aggregation rules are still unverified.
+The unit conclusion for 50.44.1.0 is a firmware-profile compatibility decision supported by the same-device transport parity and the wider WHOOP 5 observations; we have not independently calibrated the interval clock against an external timing reference on this exact firmware. Unknown WHOOP 5 profiles remain unclassified and do not feed RR into analytics.
 
 No personal raw notifications, RR values or frame payloads are stored in the repository; only aggregate comparison counts and synthetic regression tests are retained.
 
@@ -34,7 +34,7 @@ The type-47 population separates into two layouts:
 - 1,130 R18 records: exactly 124 bytes, layout byte 18, marker 0x80.
 - 18 R26 records: exactly 88 bytes, layout byte 26, marker 0x80.
 
-For the 1,130 R18 records, record indices and whole-second timestamps are unique. Their timestamps range from 2026-12-30 09:35:29 UTC through 10:16:57 UTC. Most adjacent records are one second apart; three observed gaps are 40, 565 and 757 seconds. The candidate HR byte at offset 22 ranges from 75 to 98. The candidate RR count byte at offset 23 is 0 for 454 records, 1 for 419, 2 for 254 and 3 for 3 records. These are structural observations only: an independent same-device comparison with the standard 0x2A37 stream supports the 1/1024-second RR unit for this exact profile (see the cross-validation section above), while the quality-flag semantics remain unvalidated.
+For the 1,130 R18 records, record indices and whole-second timestamps are unique. Their timestamps range from 2026-12-30 09:35:29 UTC through 10:16:57 UTC. Most adjacent records are one second apart; three observed gaps are 40, 565 and 757 seconds. The candidate HR byte at offset 22 ranges from 75 to 98. The candidate RR count byte at offset 23 is 0 for 454 records, 1 for 419, 2 for 254 and 3 for 3 records. These are structural observations only: the same-device comparison confirms raw RR transport parity; WHOOP 5 RR words are interpreted as milliseconds, while the quality-flag semantics remain unvalidated.
 
 The 118 type-49 frames represent 59 distinct raw events, each present twice in the export: 26 START (command 1), 26 END (command 2), and 7 COMPLETE (command 3) events. The app reached HISTORY_COMPLETE. Repetition is recorded as an export observation; the cause is not inferred.
 
@@ -49,7 +49,7 @@ The live type-47 parser now selects a target-specific policy only when both Devi
 
 That policy decodes only layout 18 when the marker is 0x80 and the parser's existing exact-length check confirms 124 bytes. Any other layout, marker, firmware or hardware profile remains opaque. The original verified frame is retained.
 
-R18's HR and RR fields are exposed only as structural/diagnostic record data. The RR unit conversion inherited from the reference parser has not been independently validated for this firmware, so historical RR values are not inserted into physiological sample tables and do not feed PRV, HRV, Readiness or training load. The capture is insufficient to validate R20, R21, R26 or other packet-47 layouts.
+R18's HR and RR fields are exposed only as structural/diagnostic record data. The R18 RR words are retained as millisecond values, but historical RR remains diagnostic-only: quality acceptance and historical-to-nightly aggregation rules have not been independently validated, so these rows are not inserted into physiological sample tables and do not feed PRV, HRV, Readiness or training load. The capture is insufficient to validate R20, R21, R26 or other packet-47 layouts.
 
 ## Tests
 

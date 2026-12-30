@@ -1,14 +1,14 @@
 import XCTest
 @testable import VITALCore
 
-final class StandardHeartRateParserTests: XCTestCase {
-    func testFirmware504410WG50R45UsesBluetoothSIGTickUnit() {
+final class StandardHeartRateRRUnitProfileTests: XCTestCase {
+    func testFirmware504410WG50R45UsesWhoopMilliseconds() {
         XCTAssertEqual(
             StandardHeartRateRRUnit.whoop5Profile(
                 firmwareRevision: "50.44.1.0",
                 hardwareRevision: "WG50_r45"
             ),
-            .bluetoothSIG1024HzTicks
+            .whoop5Milliseconds
         )
     }
 

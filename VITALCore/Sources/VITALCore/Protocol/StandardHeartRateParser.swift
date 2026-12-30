@@ -23,7 +23,7 @@ public enum StandardHeartRateRRUnit: String, Codable, Sendable, Equatable {
         switch firmware {
         case "50.44.1.0":
             guard hardware == "WG50_r45" else { return nil }
-            return .bluetoothSIG1024HzTicks
+            return .whoop5Milliseconds
         case "50.41.1.0":
             return .whoop5Milliseconds
         default:

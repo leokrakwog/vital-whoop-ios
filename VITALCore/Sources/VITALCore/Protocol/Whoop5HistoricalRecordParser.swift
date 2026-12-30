@@ -240,7 +240,7 @@ public enum Whoop5HistoricalRecordParser {
             throw Whoop5HistoricalRecordError.invalidCount(layout: 18, field: "rrCount", actual: count, maximum: 4)
         }
         let words = (0..<count).map { u16(b, 24 + $0 * 2) }
-        let ms = words.filter { $0 > 0 }.map { (UInt32($0) * 1_000 + 512) / 1_024 }
+        let ms = words.filter { $0 > 0 }.map { UInt32($0) }
         return Whoop5R18Summary(heartRateBPM: b[22], rrRawWords: words, rrIntervalsMilliseconds: ms, qualityFlagsRaw: b[36])
     }
 
