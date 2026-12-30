@@ -1645,7 +1645,8 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
             ),
             try makeStoredR26Record(
                 recordIndex: 110, timestampSeconds: 1_700_000_010,
-                burstCounter: 44, rawBaseValue: 150_000
+                burstCounter: 44, rawBaseValue: 150_000,
+                onWristSummaryRaw: 0
             )
         ]
 
