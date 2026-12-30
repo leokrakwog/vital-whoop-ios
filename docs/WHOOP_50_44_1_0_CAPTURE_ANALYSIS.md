@@ -10,6 +10,14 @@
 
 The raw capture contains personal physiological data and is intentionally not committed to this repository. The repository records only structural observations and synthetic, non-personal unit-test fixtures.
 
+## Additional R18 sensor fields (build 39)
+
+A byte-by-byte review of the user's exported 124-byte records and an independent WHOOP 5 reference decoder supports the following offsets: dynamic acceleration float32 LE @41; gravity X/Y/Z float32 LE @45/49/53; step counter u16 @57; cadence raw u16 @59; hardware step counter u16 @61; activity class @63; auxiliary signed temperatures @69/71 (tenths °C); skin-temperature u16 @73 (hundredths °C); band-state byte @81; byte @82 remains an experimental/status field. The independent analysis treats byte 82 as SpO2-related only during scheduled windows but explicitly notes that there is no same-night WHOOP app reference, so VITAL preserves it raw and does not report SpO2.
+
+For the user's export, 1,639 complete R18 records were available from 2026-12-30 09:35:29 to 10:34:28 UTC. The stored offsets yielded: skin raw 3,257–3,434 (32.57–34.34 °C after the reference /100 conversion); auxiliary raw 275–318 and 302–329 (27.5–31.8 °C and 30.2–32.9 °C after /10); gravity magnitude median about 0.9995 g; band-state high bits were WAKE for all 1,639 records; byte 82 was 0 for all 1,639. The step counter at offset 57 was constant 2,356 and the hardware counter at offset 61 ranged 3,501–3,531. This archive is a roughly one-hour morning sample, not the preceding overnight period.
+
+Build 39 bumps the decoder version to 5 and refreshes the typed R18 payload from the original raw frames on the exact 50.44.1.0 / WG50_r45 profile. The UI shows medians and raw counters only; skin temperature is peripheral skin temperature, not core body temperature or a fever diagnosis. Byte 82 remains raw-only and does not generate an SpO2 estimate. These signals do not create sleep sessions or feed Readiness.
+
 ## R18 band-state byte and Sleep-screen coverage (build 38)
 
 The 124-byte R18 record contains an additional byte at frame offset 81. VITAL now preserves the complete byte and exposes the current reverse-engineered fields as raw values: bits 4–5 = coarse band state (0 wake / 1 still / 2 asleep / 3 up), bits 0–1 = on-wrist/validity code, bits 2–3 = wake-quality code, bits 6–7 reserved/unknown. These are diagnostic fields, not REM/light/deep stages.

@@ -79,7 +79,19 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
             bytes[24] = 0x00; bytes[25] = 0x04
             bytes[26] = 0x00; bytes[27] = 0x02
             bytes[36] = 0x0F
+            bytes[41] = 0x00; bytes[42] = 0x00; bytes[43] = 0x00; bytes[44] = 0x3E // 0.125 g dynamic accel
+            bytes[45] = 0x00; bytes[46] = 0x00; bytes[47] = 0x80; bytes[48] = 0x3F // 1.0 g gravity X
+            bytes[49] = 0x00; bytes[50] = 0x00; bytes[51] = 0x00; bytes[52] = 0x00
+            bytes[53] = 0x00; bytes[54] = 0x00; bytes[55] = 0x00; bytes[56] = 0x00
+            bytes[57] = 0x34; bytes[58] = 0x09
+            bytes[59] = 0x7C; bytes[60] = 0x00
+            bytes[61] = 0xAD; bytes[62] = 0x0D
+            bytes[63] = 0x01
+            bytes[69] = 0x33; bytes[70] = 0x01 // 30.7 C
+            bytes[71] = 0x41; bytes[72] = 0x01 // 32.1 C
+            bytes[73] = 0x34; bytes[74] = 0x0D // 33.8 C
             bytes[81] = 0x2A
+            bytes[82] = 95 // raw experimental/status byte; not converted to SpO2
         }
         let decoded = try Whoop5HistoricalRecordParser.parse(r18, policy: .firmware504410R18)
         XCTAssertEqual(decoded.layout, 18)
@@ -98,6 +110,16 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
         XCTAssertEqual(summary.onWristValidityRaw, 2)
         XCTAssertEqual(summary.wakeQualityRaw, 2)
         XCTAssertEqual(summary.bandState?.reservedBitsRaw, 0)
+        XCTAssertEqual(summary.dynamicAccelerationG, 0.125)
+        XCTAssertEqual(summary.gravityMagnitudeG, 1.0)
+        XCTAssertEqual(summary.stepCounterRaw, 2_356)
+        XCTAssertEqual(summary.cadenceRaw, 124)
+        XCTAssertEqual(summary.hardwareStepCounterRaw, 3_501)
+        XCTAssertEqual(summary.activityClassRaw, 1)
+        XCTAssertEqual(summary.auxiliaryTemperature1Celsius, 30.7)
+        XCTAssertEqual(summary.auxiliaryTemperature2Celsius, 32.1)
+        XCTAssertEqual(summary.skinTemperatureCelsius, 33.8)
+        XCTAssertEqual(summary.spo2StatusRaw, 95)
 
         let r26 = try makeHistoricalRecordFrame(layout: 26, totalLength: 88) { bytes in
             bytes[10] = 0x80
@@ -172,6 +194,55 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
 
     func testWhoop5BandStateAnalyzerReturnsNilWithoutDecodedR18() {
         XCTAssertNil(Whoop5BandStateAnalyzer.analyze(records: []))
+    }
+
+    func testWhoop5R18SensorAnalyzerSummarizesValidatedFieldsAndLeavesByte82Raw() {
+        func sample(_ timestamp: UInt32, _ skin: UInt16, _ index: UInt32) -> StoredWhoopHistoricalRecord {
+            let summary = Whoop5R18Summary(
+                heartRateBPM: 70, rrRawWords: [], rrIntervalsMilliseconds: [],
+                qualityFlagsRaw: 0,
+                dynamicAccelerationGRaw: 0.2,
+                gravityXGRaw: 1.0, gravityYGRaw: 0.0, gravityZGRaw: 0.0,
+                stepCounterRaw: 2_356, cadenceRaw: 124, hardwareStepCounterRaw: index == 2 ? 3_502 : 3_501,
+                auxiliaryTemperature1Raw: 307, auxiliaryTemperature2Raw: 321,
+                skinTemperatureRaw: skin, spo2StatusRaw: 95
+            )
+            let header = Whoop5HistoricalRecordHeader(
+                layout: 18, marker: 0x80, recordIndex: index, timestampSeconds: timestamp
+            )
+            let record = Whoop5HistoricalRecord(
+                layout: 18, header: header, payload: .r18(summary), rawFrame: [0xAA, 0x01]
+            )
+            return StoredWhoopHistoricalRecord(
+                deviceID: "test-device", receivedAt: Date(timeIntervalSince1970: TimeInterval(timestamp)),
+                serviceUUID: "fd4b0001-cce1-4033-93ce-002d5875f58a",
+                characteristicUUID: "fd4b0003-cce1-4033-93ce-002d5875f58a",
+                record: record, decoderVersion: 5
+            )
+        }
+        let result = Whoop5R18SensorAnalyzer.analyze(records: [
+            sample(1_700_000_000, 3_380, 1),
+            sample(1_700_000_001, 3_400, 2)
+        ])
+        XCTAssertEqual(result?.recordCount, 2)
+        XCTAssertEqual(result?.skinTemperatureCount, 2)
+        XCTAssertEqual(result?.medianSkinTemperatureCelsius, 33.9)
+        XCTAssertEqual(result?.medianAuxiliaryTemperature1Celsius, 30.7)
+        XCTAssertEqual(result?.medianAuxiliaryTemperature2Celsius, 32.1)
+        XCTAssertEqual(result?.medianDynamicAccelerationG, 0.2)
+        XCTAssertEqual(result?.medianGravityMagnitudeG, 1.0)
+        XCTAssertEqual(result?.latestHardwareStepCounterRaw, 3_502)
+        XCTAssertEqual(result?.nonzeroByte82Count, 2)
+    }
+
+    func testWhoop5R18SensorAnalyzerRejectsImplausibleTemperatureForDisplay() {
+        let summary = Whoop5R18Summary(
+            heartRateBPM: 70, rrRawWords: [], rrIntervalsMilliseconds: [],
+            qualityFlagsRaw: 0, skinTemperatureRaw: 65_000,
+            auxiliaryTemperature1Raw: -2, spo2StatusRaw: 0
+        )
+        XCTAssertNil(summary.skinTemperatureCelsius)
+        XCTAssertNil(summary.auxiliaryTemperature1Celsius)
     }
 
     func testHistoricalECGR16PreservesSigned18BitSamplesAndRawFlags() throws {

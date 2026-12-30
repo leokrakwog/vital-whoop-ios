@@ -19,6 +19,7 @@ struct SleepView: View {
                     screenTitle
                     durationPanel
                     bandStatePanel
+                    r18SensorPanel
                     architecturePanel
                     methodologyPanel
                 }
@@ -95,6 +96,72 @@ struct SleepView: View {
             Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var r18SensorPanel: some View {
+        Panel {
+            SectionHeading(
+                title: "Sensori storici WHOOP 5",
+                subtitle: "R18 · valori descrittivi del periodo sincronizzato"
+            )
+            if let diagnostics = model.whoopR18SensorDiagnostics {
+                Text("\\(diagnostics.recordCount) record · \\(diagnostics.skinTemperatureCount) campioni con temperatura cutanea valida")
+                    .font(.system(size: 12, weight: .semibold))
+                if let value = diagnostics.medianSkinTemperatureCelsius {
+                    diagnosticMetric("Temperatura cutanea mediana", value: value, suffix: "°C")
+                }
+                HStack(spacing: 10) {
+                    if let value = diagnostics.medianAuxiliaryTemperature1Celsius {
+                        diagnosticMetric("Aux 1", value: value, suffix: "°C")
+                    }
+                    if let value = diagnostics.medianAuxiliaryTemperature2Celsius {
+                        diagnosticMetric("Aux 2", value: value, suffix: "°C")
+                    }
+                }
+                HStack(spacing: 10) {
+                    if let value = diagnostics.medianDynamicAccelerationG {
+                        diagnosticMetric("Accel. dinamica", value: value, suffix: "g")
+                    }
+                    if let value = diagnostics.medianGravityMagnitudeG {
+                        diagnosticMetric("Modulo gravity", value: value, suffix: "g")
+                    }
+                }
+                HStack(spacing: 10) {
+                    diagnosticRawMetric("Contatore", value: diagnostics.latestStepCounterRaw)
+                    diagnosticRawMetric("HW counter", value: diagnostics.latestHardwareStepCounterRaw)
+                    diagnosticRawMetric("Cadence", value: diagnostics.latestCadenceRaw)
+                }
+                Text("I contatori e la cadenza sono mostrati come valori raw, non come passi/minuto già validati. La temperatura cutanea non è temperatura corporea interna e non diagnostica la febbre.")
+                    .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
+                Text("Byte 82 non-zero: \\(diagnostics.nonzeroByte82Count) record. Campo sperimentale/status: VITAL non lo converte in SpO₂.")
+                    .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
+                if let first = diagnostics.firstSampleAt, let last = diagnostics.lastSampleAt {
+                    Text("Intervallo: \\(first.formatted(date: .abbreviated, time: .shortened)) – \\(last.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.system(size: 11)).foregroundStyle(VITALTheme.muted)
+                }
+            } else {
+                Text("Nessun dato sensore R18 disponibile nello storico sincronizzato.")
+                    .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
+            }
+        }
+    }
+
+    private func diagnosticMetric(_ title: String, value: Double, suffix: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+            Text(value.formatted(.number.precision(.fractionLength(2))) + " " + suffix)
+                .font(.system(size: 16, weight: .bold, design: .rounded)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func diagnosticRawMetric(_ title: String, value: UInt16?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.system(size: 9, weight: .medium)).foregroundStyle(VITALTheme.muted)
+            Text(value.map(String.init) ?? "—")
+                .font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var architecturePanel: some View {

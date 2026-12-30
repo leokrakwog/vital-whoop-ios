@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.16 (build 39)
+
+- Extends the WHOOP 5 R18 decoder with observed sensor fields: dynamic acceleration, gravity vector, step/cadence counters, activity-class byte and auxiliary/skin temperature channels.
+- Converts skin temperature from raw hundredths of °C with a 5–45 °C plausibility gate; auxiliary temperature channels from tenths of °C with a 0–60 °C gate. Original raw values remain in the stored payload.
+- Adds descriptive sensor coverage and median summaries to the Sleep diagnostic screen. These are sensor signals, not core body temperature, diagnosis or validated sleep metrics.
+- Keeps byte 82 as a raw experimental/status code only; no SpO₂ value is emitted.
+- Bumps R18 decoder version to 5 and re-reads older stored records from original CRC-validated frames on the exact 50.44.1.0 / WG50_r45 profile.
+- Adds parser/analyzer tests for field offsets, little-endian floats, plausibility gates and raw-only byte 82 handling.
+
+
 ## 0.16.15 (build 38)
 
 - Preserves the complete WHOOP 5 R18 band-state byte at frame offset 81 and exposes its currently documented subfields as raw diagnostics.
