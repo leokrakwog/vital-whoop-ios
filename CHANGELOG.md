@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.17 (build 40)
+
+- Adds a bounded, read-only WHOOP 5 GET_DATA_RANGE (command 34) preflight for the exact validated profile 50.44.1.0 / WG50_r45.
+- Parses response write/read pointers and ring capacity, including wraparound, and surfaces pages-behind as a diagnostic only.
+- Handles PENDING then SUCCESS. If probe fails, is malformed or times out after 2.5 seconds, VITAL still starts SEND_HISTORICAL_DATA (command 22).
+- Ring-buffer backlog never gates or narrows transfer; zero pages-behind does not prove there is no older data stored elsewhere.
+- Adds synthetic tests for command framing, pointer parsing, wraparound, PENDING replies and invalid bounds. No clock-setting, trim, erase or force-pointer commands are added.
 ## 0.16.16 (build 39)
 
 - Extends the WHOOP 5 R18 decoder with observed sensor fields: dynamic acceleration, gravity vector, step/cadence counters, activity-class byte and auxiliary/skin temperature channels.

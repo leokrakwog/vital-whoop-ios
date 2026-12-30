@@ -16,6 +16,7 @@ struct NearbyDevice: Identifiable {
 final class WhoopBLEScanner: NSObject, ObservableObject {
     private enum CommandWriteKind: Equatable {
         case clientHello
+        case dataRangeProbe
         case historyRequest
         case historyAcknowledgement
     }
@@ -67,6 +68,8 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     @Published private(set) var whoopHistorySyncReady = false
     @Published private(set) var isWhoopHistorySyncActive = false
     @Published private(set) var whoopHistorySyncStatus = "In attesa della connessione WHOOP."
+    @Published private(set) var whoopDataRangeSummary: Whoop5DataRange?
+    @Published private(set) var whoopDataRangeStatus = "GET_DATA_RANGE non ancora interrogato."
     @Published private(set) var acknowledgedHistoricalChunks = 0
     let historicalRecordEvents = PassthroughSubject<WhoopHistoricalRecordNotificationEvent, Never>()
     let historicalMetadataEvents = PassthroughSubject<WhoopHistoricalMetadataNotificationEvent, Never>()
@@ -101,6 +104,8 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private var clientHelloAccepted = false
     private var clientHelloTimeoutTask: Task<Void, Never>?
     private var historyRequestSequence: UInt8?
+    private var dataRangeProbeSequence: UInt8?
+    private var dataRangeProbeTimeoutTask: Task<Void, Never>?
     private var nextWhoopCommandSequence: UInt8 = 2
     private var historyWatchdogTask: Task<Void, Never>?
     private var requiresDeviceInformationBeforeHandshake = false
@@ -281,8 +286,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         }
     }
 
-    /// Starts another historical pass. The first pass is launched automatically after
-    /// CLIENT_HELLO has been accepted by the strap.
+    /// On the exact validated profile, probe ring-buffer backlog read-only; always fall back to history.
     func requestHistoricalSync() {
         guard whoopHistorySyncReady else {
             whoopHistorySyncStatus = "Sincronizzazione non pronta: attendo CLIENT_HELLO."
@@ -297,15 +301,49 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
             return
         }
 
+        isWhoopHistorySyncActive = true
+        historyRequestSequence = nil
+        if firmwareRevision == "50.44.1.0", hardwareRevision == "WG50_r45" {
+            let sequence = takeWhoopCommandSequence()
+            dataRangeProbeSequence = sequence
+            whoopDataRangeSummary = nil
+            whoopDataRangeStatus = "Interrogo il buffer circolare (sola lettura)…"
+            whoopHistorySyncStatus = "Preflight diagnostico GET_DATA_RANGE (34)…"
+            enqueueCommandWrite(
+                kind: .dataRangeProbe,
+                bytes: Whoop5CommandCodec.dataRangeRequestFrame(sequence: sequence)
+            )
+        } else {
+            whoopDataRangeStatus = "Profilo non validato per GET_DATA_RANGE: richiesta storico diretta."
+            beginHistoricalDataRequest()
+        }
+    }
+
+    private func beginHistoricalDataRequest() {
+        guard whoopHistorySyncReady, isWhoopHistorySyncActive, historyRequestSequence == nil else { return }
+        dataRangeProbeTimeoutTask?.cancel()
+        dataRangeProbeTimeoutTask = nil
+        dataRangeProbeSequence = nil
         let sequence = takeWhoopCommandSequence()
         historyRequestSequence = sequence
-        isWhoopHistorySyncActive = true
         whoopHistorySyncStatus = "Invio SEND_HISTORICAL_DATA (22)…"
         enqueueCommandWrite(
             kind: .historyRequest,
             bytes: Whoop5CommandCodec.historyRequestFrame(sequence: sequence)
         )
         armHistoryWatchdog()
+    }
+
+    private func armDataRangeProbeTimeout() {
+        dataRangeProbeTimeoutTask?.cancel()
+        dataRangeProbeTimeoutTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 2_500_000_000) } catch { return }
+            guard let self, self.dataRangeProbeSequence != nil, self.isWhoopHistorySyncActive else { return }
+            self.dataRangeProbeSequence = nil
+            self.dataRangeProbeTimeoutTask = nil
+            self.whoopDataRangeStatus = "Nessuna risposta GET_DATA_RANGE entro 2,5 s: proseguo con lo storico."
+            self.beginHistoricalDataRequest()
+        }
     }
 
     /// Sends command 23 only after AppModel confirms the HISTORY_END chunk and
@@ -397,6 +435,27 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
             return
         }
 
+        if response.command == Whoop5CommandCodec.getDataRangeCommand,
+           let expectedSequence = dataRangeProbeSequence, response.originSequence == expectedSequence {
+            if response.result == 2 {
+                whoopDataRangeStatus = "GET_DATA_RANGE in elaborazione (PENDING)…"
+                return
+            }
+            dataRangeProbeTimeoutTask?.cancel()
+            dataRangeProbeTimeoutTask = nil
+            dataRangeProbeSequence = nil
+            if response.result == 1, let range = Whoop5DataRangeParser.parse(frame) {
+                whoopDataRangeSummary = range
+                whoopDataRangeStatus = "Buffer circolare: \\(range.pagesBehind) pagine in attesa · W \\(range.writePointer) / R \\(range.readPointer) / capacità \\(range.ringCapacity)."
+            } else if response.result == 1 {
+                whoopDataRangeStatus = "GET_DATA_RANGE risposto, ma i puntatori non superano i controlli di integrità."
+            } else {
+                whoopDataRangeStatus = "GET_DATA_RANGE non supportato/respinto (result \\(response.result)); proseguo."
+            }
+            beginHistoricalDataRequest()
+            return
+        }
+
         if response.command == Whoop5CommandCodec.sendHistoricalDataCommand,
            let expectedSequence = historyRequestSequence,
            response.originSequence == expectedSequence {
@@ -446,6 +505,11 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private func resetWhoopProtocolSession() {
         clientHelloTimeoutTask?.cancel()
         clientHelloTimeoutTask = nil
+        dataRangeProbeTimeoutTask?.cancel()
+        dataRangeProbeTimeoutTask = nil
+        dataRangeProbeSequence = nil
+        whoopDataRangeSummary = nil
+        whoopDataRangeStatus = "GET_DATA_RANGE non ancora interrogato."
         historyWatchdogTask?.cancel()
         historyWatchdogTask = nil
         commandCharacteristic = nil
@@ -831,6 +895,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
             let operation: String
             switch completed.kind {
             case .clientHello: operation = "CLIENT_HELLO"
+            case .dataRangeProbe: operation = "GET_DATA_RANGE"
             case .historyRequest: operation = "SEND_HISTORICAL_DATA"
             case .historyAcknowledgement: operation = "ACK storico"
             }
@@ -844,6 +909,13 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                 historyWatchdogTask = nil
             }
             queuedCommandWrites.removeAll()
+            if completed.kind == .dataRangeProbe {
+                dataRangeProbeTimeoutTask?.cancel()
+                dataRangeProbeTimeoutTask = nil
+                dataRangeProbeSequence = nil
+                whoopDataRangeStatus = "Scrittura GET_DATA_RANGE non riuscita; tento comunque SEND_HISTORICAL_DATA."
+                beginHistoricalDataRequest()
+            }
             return
         }
 
@@ -851,6 +923,9 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         case .clientHello:
             whoopHistorySyncStatus = "CLIENT_HELLO confermato a livello GATT · in attesa della risposta firmware."
             armClientHelloTimeout()
+        case .dataRangeProbe:
+            whoopHistorySyncStatus = "GET_DATA_RANGE inviato · attendo la risposta diagnostica."
+            if dataRangeProbeSequence != nil { armDataRangeProbeTimeout() }
         case .historyRequest:
             whoopHistorySyncStatus = "SEND_HISTORICAL_DATA inviato · in attesa dei pacchetti storici."
         case .historyAcknowledgement:

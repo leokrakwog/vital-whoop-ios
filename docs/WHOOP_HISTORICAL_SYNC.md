@@ -10,6 +10,13 @@ VITAL 0.16.0 (build 23) implements the normal WHOOP 5/MG historical-read path us
 4. Send command 22 (`SEND_HISTORICAL_DATA`) with payload `[0x00]`.
 5. Reassemble notifications independently per characteristic; validate the frame header and CRCs; route type-49 START/END/COMPLETE metadata and type-47 history records.
 
+## Ring-buffer preflight
+
+On the exact validated profile WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, VITAL issues read-only command 34 (GET_DATA_RANGE) after CLIENT_HELLO and before command 22. The response may arrive as PENDING (result 2) followed by SUCCESS (result 1). The parser reads write pointer, read pointer and capacity at response-frame offsets 22, 26 and 34 and calculates unread circular-buffer pages with wraparound.
+
+This is strictly diagnostic. It does not gate, narrow or skip the subsequent historical request. A malformed response, rejection, GATT write failure or 2.5-second response timeout always falls back to SEND_HISTORICAL_DATA. pagesBehind == 0 means only that ring read/write pointers coincide at that instant; it does not prove that the strap has no historical records outside the current unread ring window.
+
+The command is not sent on other firmware/hardware combinations. No clock, trim, erase or force-pointer commands are used.
 ## Chunk durability and ACK
 
 - The offline/reference decoder recognizes R16/R17 ECG, R18 biometric, R20 optical, R21 inertial, R22 queued-channel and R26 optical layouts. It preserves raw waveform samples, flags and channel metadata but does not apply clinical interpretation.

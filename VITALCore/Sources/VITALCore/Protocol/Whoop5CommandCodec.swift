@@ -17,6 +17,8 @@ public enum Whoop5CommandCodec {
 
     public static let sendHistoricalDataCommand: UInt8 = 22
     public static let historicalDataResultCommand: UInt8 = 23
+    /// Read-only ring-buffer diagnostic; never used to gate historical transfer.
+    public static let getDataRangeCommand: UInt8 = 34
 
     public static func commandFrame(command: UInt8, sequence: UInt8, payload: [UInt8]) -> [UInt8] {
         var inner = [commandPacketType, sequence, command] + payload
@@ -48,6 +50,11 @@ public enum Whoop5CommandCodec {
 
     public static func historyRequestFrame(sequence: UInt8) -> [UInt8] {
         commandFrame(command: sendHistoricalDataCommand, sequence: sequence, payload: [0x00])
+    }
+
+    /// Read-only GET_DATA_RANGE probe. Its response is diagnostic only.
+    public static func dataRangeRequestFrame(sequence: UInt8) -> [UInt8] {
+        commandFrame(command: getDataRangeCommand, sequence: sequence, payload: [0x00])
     }
 
     public static func historyAcknowledgementFrame(

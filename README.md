@@ -2,7 +2,9 @@
 
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
-## Current milestone — 0.16.16 (build 39)
+## Current milestone — 0.16.17 (build 40)
+
+- Read-only GET_DATA_RANGE preflight on the validated firmware profile; reports unread ring-buffer pages and always falls back to the normal history request.
 
 - WHOOP 5 R18 sensor diagnostics: decoded skin/auxiliary temperatures, motion/gravity and raw movement counters; byte 82 stays experimental and is never presented as SpO₂.
 

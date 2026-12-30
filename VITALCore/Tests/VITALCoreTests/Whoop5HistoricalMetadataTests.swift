@@ -52,6 +52,41 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
             serviceUUID: serviceUUID, characteristicUUID: characteristicUUID
         )
     }
+    func testGetDataRangeRequestUsesReadOnlyCommand34() throws {
+        let frame = try Whoop5FrameDecoder.decode(Whoop5CommandCodec.dataRangeRequestFrame(sequence: 7))
+        XCTAssertEqual(frame.packetType, Whoop5CommandCodec.commandPacketType)
+        XCTAssertEqual(frame.command, Whoop5CommandCodec.getDataRangeCommand)
+    }
+
+    func testGetDataRangeParserDecodesEmptyBacklog() throws {
+        var body = [UInt8](repeating: 0, count: 25)
+        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v); body[i+1] = UInt8(v >> 8); body[i+2] = UInt8(v >> 16); body[i+3] = UInt8(v >> 24) }
+        put(12_688, 9); put(12_688, 13); put(131_072, 21)
+        let frame = try makeFrame(type: 36, sequence: 4, command: 34, payload: [0xA2, 0x01] + body)
+        let range = try XCTUnwrap(Whoop5DataRangeParser.parse(frame))
+        XCTAssertEqual(range.writePointer, 12_688); XCTAssertEqual(range.readPointer, 12_688)
+        XCTAssertEqual(range.ringCapacity, 131_072); XCTAssertEqual(range.pagesBehind, 0)
+    }
+
+    func testGetDataRangeParserHandlesRingWraparound() throws {
+        var body = [UInt8](repeating: 0, count: 25)
+        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v); body[i+1] = UInt8(v >> 8); body[i+2] = UInt8(v >> 16); body[i+3] = UInt8(v >> 24) }
+        put(2, 9); put(131_070, 13); put(131_072, 21)
+        let frame = try makeFrame(type: 36, sequence: 4, command: 34, payload: [0xA2, 0x01] + body)
+        let range = try XCTUnwrap(Whoop5DataRangeParser.parse(frame))
+        XCTAssertEqual(range.pagesBehind, 4)
+    }
+
+    func testGetDataRangeParserIgnoresPendingAndRejectsBadPointers() throws {
+        var body = [UInt8](repeating: 0, count: 25)
+        func put(_ v: UInt32, _ i: Int) { body[i] = UInt8(v); body[i+1] = UInt8(v >> 8); body[i+2] = UInt8(v >> 16); body[i+3] = UInt8(v >> 24) }
+        put(12_688, 9); put(12_688, 13); put(131_072, 21)
+        let pending = try makeFrame(type: 36, sequence: 4, command: 34, payload: [0xA2, 0x02] + body)
+        XCTAssertNil(Whoop5DataRangeParser.parse(pending))
+        put(131_072, 9)
+        let invalid = try makeFrame(type: 36, sequence: 4, command: 34, payload: [0xA2, 0x01] + body)
+        XCTAssertNil(Whoop5DataRangeParser.parse(invalid))
+    }
     func testMetadataClassificationRetainsRawPayload() throws {
         XCTAssertEqual(try Whoop5HistoricalMetadataParser.parse(makeFrame(type: 49, command: 1)).kind, .historyStart)
         let payload = Array(0..<18).map(UInt8.init)
