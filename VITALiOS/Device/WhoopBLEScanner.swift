@@ -446,11 +446,11 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
             dataRangeProbeSequence = nil
             if response.result == 1, let range = Whoop5DataRangeParser.parse(frame) {
                 whoopDataRangeSummary = range
-                whoopDataRangeStatus = "Buffer circolare: \\(range.pagesBehind) pagine in attesa · W \\(range.writePointer) / R \\(range.readPointer) / capacità \\(range.ringCapacity)."
+                whoopDataRangeStatus = "Buffer circolare: \(range.pagesBehind) pagine in attesa · W \(range.writePointer) / R \(range.readPointer) / capacità \(range.ringCapacity)."
             } else if response.result == 1 {
                 whoopDataRangeStatus = "GET_DATA_RANGE risposto, ma i puntatori non superano i controlli di integrità."
             } else {
-                whoopDataRangeStatus = "GET_DATA_RANGE non supportato/respinto (result \\(response.result)); proseguo."
+                whoopDataRangeStatus = "GET_DATA_RANGE non supportato/respinto (result \(response.result)); proseguo."
             }
             beginHistoricalDataRequest()
             return

@@ -208,7 +208,7 @@ struct DeviceView: View {
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(VITALTheme.muted)
                         if let range = scanner.whoopDataRangeSummary {
-                            Text("Pagine non ancora drenate: \\(range.pagesBehind) / \\(range.ringCapacity). È la coda del buffer circolare, non la quantità totale di sonno o storico disponibile.")
+                            Text("Pagine non ancora drenate: \(range.pagesBehind) / \(range.ringCapacity). È la coda del buffer circolare, non la quantità totale di sonno o storico disponibile.")
                                 .font(.system(size: 10))
                                 .foregroundStyle(VITALTheme.muted)
                         }
