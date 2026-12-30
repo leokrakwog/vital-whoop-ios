@@ -58,6 +58,6 @@ Synthetic CRC-valid fixtures exercise the firmware-gated R18 policy, marker requ
 
 ## Persisted-record refresh in 0.16.10
 
-Build 33 adds a one-time, identity-gated refresh of records already present in the local SQLite database. When the connected WHOOP reports exactly firmware 50.44.1.0 and hardware WG50_r45, VITAL revalidates eligible stored 124-byte R18 raw frames and updates only the decoded header/payload and decoder version. It preserves the same database record ID, original raw frame, device ID, GATT service/channel and phone receive timestamp.
+Build 33 introduced an identity-gated refresh of records already present in the local SQLite database. Build 37 extends that refresh to re-read every eligible stored 124-byte R18 raw frame whose decoder version is older than 3. When the connected WHOOP reports exactly firmware 50.44.1.0 and hardware WG50_r45, VITAL updates only the decoded header/payload and decoder version. It preserves the same database record ID, original raw frame, device ID, GATT service/channel and phone receive timestamp.
 
 This means records downloaded by build 31 while the live parser was raw-only can be interpreted locally after updating the app; the strap does not need to replay already-acknowledged chunks. No new physiological samples are generated, and historical RR values remain diagnostic-only. Other layouts and firmware profiles are untouched.

@@ -215,7 +215,7 @@ final class AppModel: ObservableObject {
 
     private func decoderVersion(for record: Whoop5HistoricalRecord) -> Int {
         if record.layout == 18, record.header != nil, case .r18 = record.payload {
-            return 2
+            return 3
         }
         return 1
     }
@@ -252,8 +252,8 @@ final class AppModel: ObservableObject {
         queuePersistence(historicalRecords: [stored])
     }
 
-    /// Reinterprets previously downloaded opaque R18 records after the exact physical
-    /// firmware/hardware profile has been identified. No physiological samples are created.
+    /// Reinterprets previously downloaded R18 records after a decoder change, once the exact physical
+    /// firmware/hardware profile has been identified. Raw frames remain authoritative; no physiological samples are created.
     func redecodeStoredWhoopR18History(
         deviceID: String,
         firmwareRevision: String?,
@@ -279,8 +279,7 @@ final class AppModel: ObservableObject {
 
             for existing in stored where
                 existing.layout == 18 &&
-                existing.header == nil &&
-                existing.payload == .opaque &&
+                existing.decoderVersion < 3 &&
                 existing.serviceUUID.lowercased() == Whoop5GATTProfile.serviceUUID.lowercased() &&
                 notificationUUIDs.contains(existing.characteristicUUID.lowercased()) &&
                 existing.rawFrame.count == 124 {
@@ -298,7 +297,7 @@ final class AppModel: ObservableObject {
                             serviceUUID: existing.serviceUUID,
                             characteristicUUID: existing.characteristicUUID,
                             record: parsed,
-                            decoderVersion: 2
+                            decoderVersion: 3
                         )
                     )
                 } catch {
@@ -310,7 +309,7 @@ final class AppModel: ObservableObject {
             guard !updates.isEmpty else { return }
             try await repository.updateDecodedHistoricalRecords(updates)
             storedHistoricalRecordCount = try await repository.historicalRecordCount()
-            storageStatus = "Aggiornamento storico completato · \(updates.count) record R18 riletti · frame raw e provenienza invariati. RR storici solo diagnostici."
+            storageStatus = "Aggiornamento storico completato · \(updates.count) record R18 riletti · frame raw e provenienza invariati. RR storici in ms, ancora solo diagnostici."
         } catch {
             storageStatus = "Aggiornamento decodifica R18 non riuscito: \(error.localizedDescription)"
         }

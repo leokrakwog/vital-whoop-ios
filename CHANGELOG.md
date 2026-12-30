@@ -2,7 +2,7 @@
 
 ## 0.16.14 (build 37)
 
-- Corrects the R18 RR conversion: WHOOP 5 interval words are already milliseconds and are no longer scaled by 1000/1024 in the historical decoder.
+- Corrects the R18 RR conversion: WHOOP 5 interval words are already milliseconds and are no longer scaled by 1000/1024 in the historical decoder. The decoder version is bumped so already-downloaded R18 rows are re-read from their original raw frames.
 - Corrects the standard 0x2A37 profile for the exact 50.44.1.0 / WG50_r45 device to retain WHOOP's observed millisecond unit. The raw live/R18 comparison establishes transport parity, not a Bluetooth tick unit.
 - Keeps firmware gating: 50.44.1.0 requires WG50_r45; the previously observed 50.41.1.0 profile remains millisecond-based; unknown profiles withhold RR from analytics.
 - Retains the generic Bluetooth SIG 1/1024-second parser for non-WHOOP peripherals and protects both unit paths with regression tests.
