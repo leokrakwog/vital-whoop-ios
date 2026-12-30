@@ -27,20 +27,20 @@
 - [x] Run CLIENT_HELLO only after all supported notification subscriptions are active; correlate its command response before enabling history sync.
 - [x] Preserve original custom-channel notification payloads locally before parsing.
 - [x] Export complete CRC-valid WHOOP history/protocol frames (types 47/49/56) reconstructed from per-channel saved BLE notifications, with firmware metadata and without type-40 HR/RR samples or device identifiers.
-- [ ] Verify discovery, connection, standard HR/Battery and proprietary notification subscriptions on the physical strap; the supplied firmware image contains an embedded `50.41.1.0` string, but the installed Device Information revision still needs to match.
-- [ ] Capture sanitized protocol fixtures from the user's own device.
-- [ ] Confirm notification sequence and fragment boundaries on firmware 50.41.1.0.
+- [x] Verify discovery, connection, standard HR/RR, battery and all four proprietary notification subscriptions on the physical WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0.
+- [x] Capture and analyze a physical protocol export: 18 complete CRC-valid type-47 R18 records and type-49 history boundaries; raw biometric payloads are not committed to the repository.
+- [x] Confirm complete frame reconstruction without invalid or truncated frames in the observed 50.44.1.0 capture.
 
 ## Milestone 2 — historical data pipeline
 - [x] Validate the WHOOP 5 envelope and CRC16/CRC32; preserve raw fragments before interpretation.
 - [x] Keep fragment buffers independent per GATT notification channel.
 - [x] Add strict structural parsing for documented packet-47 R18/R20/R21/R26 shapes, with exact-length and sample-count bounds and opaque fallback for unknown variants.
-- [ ] Activate each packet-47 schema on device only after obtaining sanitized WHOOP 5.0 fixtures correlated with the physical strap's Device Information firmware revision; the supplied image contains an internal `50.41.1.0` version literal, but is not itself a BLE capture.
-- [ ] Validate R18/R20/R21/R26 and unknown-layout handling against sanitized captures from each supported firmware version; synthetic tests alone are not device validation.
+- [x] Activate only the R18 packet-47 structural parser for WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, gated by exact firmware, hardware, 124-byte length and marker 0x80 from the physical capture.
+- [ ] Validate R20/R21/R26 and unknown-layout handling against physical captures from each supported firmware version; synthetic tests alone are not device validation.
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.
 - [x] Add a testable type-49 reference-baseline classifier and bounded START/END/COMPLETE chunk accumulator in VITALCore.
-- [x] Keep type-47 historical payloads opaque on-device while enabling the documented type-49 START/END/COMPLETE transfer boundaries.
+- [x] Keep unvalidated type-47 historical payloads opaque on-device; permit only the target-validated R18 profile while preserving the original raw frame. Type-49 START/END/COMPLETE handling remains enabled.
 - [x] Extract the exact eight-byte HISTORY_END token from raw bytes 21..<29 only when the entire token precedes the CRC32 trailer.
 - [x] Implement the normal history command flow: CLIENT_HELLO, SEND_HISTORICAL_DATA (22), and per-chunk HISTORICAL_DATA_RESULT (23).
 - [x] Serialize historical receive events and commit each END chunk, complete raw boundary frame and opaque token atomically in SQLite before sending ACK 23.
@@ -48,9 +48,10 @@
 - [x] Add a history watchdog and a manual repeat-sync action; unacknowledged chunks remain replayable.
 - [x] Expand the offline type-47 reference decoder to R16/R17 ECG and R22 queued-channel records, with raw-value preservation and synthetic CRC-valid tests.
 - [x] Enforce opaqueOnly on the live type-47 path even for exact known frame lengths.
-- [ ] Verify the completed protocol state machine against sanitized captures from the user's physical WHOOP and the exact installed Device Information firmware revision.
+- [x] Verify the CLIENT_HELLO/history transfer path reaches HISTORY_COMPLETE and two chunk ACK writes on physical WHOOP firmware 50.44.1.0 / WG50_r45; further firmware profiles still require independent captures.
 - [x] Persist type-47 frames as raw records with the original GATT channel and phone receive time; exact retransmissions are deduplicated per device/channel.
-- [ ] Decode strap timestamps and typed R18/R20/R21/R26 fields on device after target-firmware fixtures validate offsets and layout semantics.
+- [x] Decode the R18 header and structural fields on device for firmware 50.44.1.0 / WG50_r45; R18 RR words remain diagnostic-only pending independent semantic validation.
+- [ ] Decode R20/R21/R26 layouts on device after matching target-firmware captures validate their offsets and semantics.
 - [x] Include historical records in portable archive schema v2 and preserve schema-v1 import compatibility.
 - [x] Add a dedicated, bounded protocol-capture export for incoming complete history/protocol frames; malformed and incomplete frames are not promoted to capture records.
 - [ ] Define retention, export-size limits and backup policies for long-term raw captures.
