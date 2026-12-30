@@ -7,6 +7,8 @@ public enum Whoop5HistoricalDecodingPolicy: Sendable, Equatable {
     /// Target-specific allowlist backed by a physical 50.44.1.0 / WG50_r45 capture.
     /// Only the exact R18 envelope is enabled; all other layouts remain opaque.
     case firmware504410R18
+    /// Adds the physically observed R26 envelope; optical data remains raw-only.
+    case firmware504410R18R26
 }
 
 public enum Whoop5HistoricalRecordError: Error, Equatable, Sendable {
@@ -221,6 +223,10 @@ public enum Whoop5HistoricalRecordParser {
             return Whoop5HistoricalRecord(layout: layout, header: nil, payload: .opaque, rawFrame: b)
         }
         if policy == .firmware504410R18 && (layout != 18 || b[10] != 0x80) {
+            return Whoop5HistoricalRecord(layout: layout, header: nil, payload: .opaque, rawFrame: b)
+        }
+        if policy == .firmware504410R18R26 &&
+            (![18, 26].contains(Int(layout)) || b[10] != 0x80) {
             return Whoop5HistoricalRecord(layout: layout, header: nil, payload: .opaque, rawFrame: b)
         }
         guard let expected = lengths[layout], b.count == expected else {

@@ -286,6 +286,46 @@ struct DeviceView: View {
                             .font(.system(size: 10))
                             .foregroundStyle(VITALTheme.muted)
                     }
+                    if let diagnostics = model.whoopR26OpticalDiagnostics {
+                        Panel {
+                            SectionHeading(
+                                title: "Finestre ottiche storiche · R26",
+                                subtitle: "WHOOP 5 · 25 codici raw per record · nessuna unità calibrata"
+                            )
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(diagnostics.recordCount)")
+                                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    Text("record R26").font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(diagnostics.rawSampleCount)")
+                                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    Text("codici raw ricostruiti").font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(diagnostics.distinctBurstCount)")
+                                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    Text("burst distinti").font(.system(size: 10, weight: .medium)).foregroundStyle(VITALTheme.muted)
+                                }
+                            }
+                            if let minCode = diagnostics.minimumBaseCode,
+                               let medianCode = diagnostics.medianBaseCode,
+                               let maxCode = diagnostics.maximumBaseCode {
+                                Text("Base raw min / mediana / max: \(minCode) / \(String(format: "%.0f", medianCode)) / \(maxCode)")
+                                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(VITALTheme.muted)
+                            }
+                            Text("Indici consecutivi: \(diagnostics.consecutiveRecordTransitions)/\(diagnostics.recordTransitionCount) · status raw distinti: \(diagnostics.distinctMotionSummaryRawCount) · padding non-zero: \(diagnostics.nonzeroPaddingCount)")
+                                .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            Text("Footer grezzi non-zero · on-wrist: \(diagnostics.nonzeroOnWristSummaryCount) · signal-acceptance: \(diagnostics.nonzeroSignalAcceptanceCount). Nessuna lunghezza d'onda o calibrazione, nessuna SpO2 e nessun uso per sonno, HRV o Readiness.")
+                                .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            if let first = diagnostics.firstRecordAt, let last = diagnostics.lastRecordAt {
+                                Text("Intervallo: \(first.formatted(date: .abbreviated, time: .shortened)) – \(last.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            }
+                        }
+                    }
+
                     Panel {
                         SectionHeading(title: "Simulatore locale", subtitle: "Genera campioni sintetici per verificare l'interfaccia senza il WHOOP.")
                         HStack(spacing: 8) {
@@ -411,7 +451,7 @@ struct DeviceView: View {
                     }
                     Panel {
                         SectionHeading(title: "Limiti di questa fase")
-                        Text("VITAL legge HR/RR, batteria e informazioni standard del dispositivo e decodifica anche il packet realtime WHOOP type 40. Dopo che tutti e quattro i canali proprietari risultano sottoscritti, invia CLIENT_HELLO; se il firmware lo accetta, avvia SEND_HISTORICAL_DATA (22). I record storici type 47 vengono conservati raw finché il loro layout non sarà verificato con fixture del firmware effettivamente installato. I metadata type 49 gestiscono START/END/COMPLETE; per ogni END, VITAL salva atomicamente il chunk, il frame di confine e il token originale in SQLite prima di inviare l'ACK 23. Non sono implementati comandi di cancellazione, trim o modifica distruttiva dello storico. La compatibilità completa resta da verificare sul WHOOP fisico e con una cattura del firmware installato.")
+                        Text("VITAL legge HR/RR, batteria e informazioni standard del dispositivo e decodifica il packet realtime WHOOP type 40. Dopo tutti e quattro i canali proprietari attivi, invia CLIENT_HELLO e, se accettato, SEND_HISTORICAL_DATA (22). Sul profilo fisico WG50_r45 / 50.44.1.0, R18 e R26 sono decodificati strutturalmente: R18 resta diagnostico e R26 conserva codici ottici raw senza calibrazione né interpretazione SpO2. Gli altri layout type 47 restano opachi. I metadata type 49 gestiscono START/END/COMPLETE; ogni END è salvato atomicamente con frame e token originali prima dell'ACK 23. Non vengono inviati comandi di cancellazione, trim o modifica distruttiva dello storico. Gli altri firmware richiedono catture e validazione separate.")
                             .font(.system(size: 12)).foregroundStyle(VITALTheme.muted)
                     }
                 }

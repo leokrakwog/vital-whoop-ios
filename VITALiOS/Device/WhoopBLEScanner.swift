@@ -1102,14 +1102,13 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                     receivedHistoricalRecord = true
                     if isWhoopHistorySyncActive { armHistoryWatchdog() }
                     do {
-                        // This exact hardware/firmware pair is backed by a physical capture:
-                        // 18 CRC-valid 124-byte R18 records with the expected marker and sequential headers.
-                        // Other layouts and all other firmware profiles remain opaque.
-                        let isValidatedR18Profile =
+                        // This profile has physical R18 and R26 captures. R26 remains raw-only.
+                        // All other layouts and all other firmware profiles remain opaque.
+                        let isValidatedR18R26Profile =
                             firmwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines) == "50.44.1.0" &&
                             hardwareRevision?.trimmingCharacters(in: .whitespacesAndNewlines) == "WG50_r45"
                         let decodingPolicy: Whoop5HistoricalDecodingPolicy =
-                            isValidatedR18Profile ? .firmware504410R18 : .opaqueOnly
+                            isValidatedR18R26Profile ? .firmware504410R18R26 : .opaqueOnly
                         let record = try Whoop5HistoricalRecordParser.parse(frame, policy: decodingPolicy)
                         let recordID = record.header.map { "#\($0.recordIndex)" } ?? "indice non disponibile"
                         historicalRecordEvents.send(
@@ -1137,8 +1136,10 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
                         case .opaque:
                             latestWhoopFrameSummary = "Storico type 47 · layout raw \(record.layout) · schema in attesa di fixture firmware · frame conservato"
                         }
-                        if isValidatedR18Profile && record.layout == 18 && record.header != nil {
+                        if isValidatedR18R26Profile && record.header != nil && record.layout == 18 {
                             status = "WHOOP R18 50.44.1.0 decodificato in modalità diagnostica; RR storici esclusi da PRV e Readiness."
+                        } else if isValidatedR18R26Profile && record.header != nil && record.layout == 26 {
+                            status = "WHOOP R26 50.44.1.0 decodificato strutturalmente; codici ottici raw, senza SpO2 o uso clinico."
                         } else {
                             status = "Frame storico WHOOP verificato CRC e conservato raw; layout non validato per questo firmware."
                         }

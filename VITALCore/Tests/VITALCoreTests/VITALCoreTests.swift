@@ -1404,6 +1404,47 @@ final class Whoop5HistoricalRecordParserTests: XCTestCase {
         XCTAssertEqual(optical.reconstructedRawSamples[2], 100_005)
     }
 
+    func testFirmware504410R26PolicyRequiresObservedEnvelope() throws {
+        let valid = try makeFrame(layout: 26, length: 88) { b in
+            self.put16(25, &b, 19)
+            self.put16(42, &b, 21)
+            self.put32(147_954, &b, 23)
+            self.put16(UInt16(bitPattern: 190), &b, 27)
+            self.put16(UInt16(bitPattern: -462), &b, 29)
+        }
+        let parsed = try Whoop5HistoricalRecordParser.parse(
+            valid, policy: .firmware504410R18R26
+        )
+        XCTAssertEqual(parsed.header?.layout, 26)
+        guard case .r26(let optical) = parsed.payload else {
+            return XCTFail("Expected target-firmware R26 decode")
+        }
+        XCTAssertEqual(optical.rawBaseValue, 147_954)
+        XCTAssertEqual(optical.reconstructedRawSamples[1], 148_144)
+        XCTAssertEqual(optical.reconstructedRawSamples[2], 147_682)
+
+        let wrongMarker = try makeFrame(layout: 26, length: 88) { b in b[10] = 0x81 }
+        let rejectedMarker = try Whoop5HistoricalRecordParser.parse(
+            wrongMarker, policy: .firmware504410R18R26
+        )
+        XCTAssertNil(rejectedMarker.header)
+        XCTAssertEqual(rejectedMarker.payload, .opaque)
+
+        let wrongLength = try makeFrame(layout: 26, length: 89)
+        let rejectedLength = try Whoop5HistoricalRecordParser.parse(
+            wrongLength, policy: .firmware504410R18R26
+        )
+        XCTAssertNil(rejectedLength.header)
+        XCTAssertEqual(rejectedLength.payload, .opaque)
+
+        let r20 = try makeFrame(layout: 20, length: 2_140)
+        let rejectedR20 = try Whoop5HistoricalRecordParser.parse(
+            r20, policy: .firmware504410R18R26
+        )
+        XCTAssertNil(rejectedR20.header)
+        XCTAssertEqual(rejectedR20.payload, .opaque)
+    }
+
     func testUnknownAndLengthMismatchedLayoutsStayOpaque() throws {
         let unknown = try makeFrame(layout: 19, length: 80)
         let u = try Whoop5HistoricalRecordParser.parse(unknown)

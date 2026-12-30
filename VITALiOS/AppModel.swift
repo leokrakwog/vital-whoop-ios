@@ -13,6 +13,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var storedHistoricalRecordCount = 0
     @Published private(set) var whoopBandStateDiagnostics: Whoop5BandStateDiagnostics?
     @Published private(set) var whoopR18SensorDiagnostics: Whoop5R18SensorDiagnostics?
+    @Published private(set) var whoopR26OpticalDiagnostics: Whoop5R26OpticalDiagnostics?
     @Published private(set) var shortTermHRV: HRVWindowResult?
     @Published private(set) var shortTermHRVStatus = "In attesa di almeno 30 intervalli RR validi."
     @Published private(set) var fiveMinuteHRV: HRVTimeDomainResult?
@@ -219,6 +220,9 @@ final class AppModel: ObservableObject {
         if record.layout == 18, record.header != nil, case .r18 = record.payload {
             return 5
         }
+        if record.layout == 26, record.header != nil, case .r26 = record.payload {
+            return 2
+        }
         return 1
     }
 
@@ -254,9 +258,9 @@ final class AppModel: ObservableObject {
         queuePersistence(historicalRecords: [stored])
     }
 
-    /// Reinterprets previously downloaded R18 records after a decoder change, once the exact physical
-    /// firmware/hardware profile has been identified. Raw frames remain authoritative; no physiological samples are created.
-    func redecodeStoredWhoopR18History(
+    /// Re-decodes previously downloaded R18/R26 records for the exact physical firmware profile.
+    /// Original frames and provenance remain unchanged; R26 stays raw-only and creates no physiological samples.
+    func redecodeStoredWhoopHistory(
         deviceID: String,
         firmwareRevision: String?,
         hardwareRevision: String?
@@ -269,53 +273,64 @@ final class AppModel: ObservableObject {
 
         historicalRedecodeInFlightDeviceIDs.insert(deviceID)
         defer { historicalRedecodeInFlightDeviceIDs.remove(deviceID) }
-
         await historicalIngestionTask?.value
         await flushPendingSave()
 
         do {
             let stored = try await repository.historicalRecords(deviceID: deviceID, limit: 50_000)
-            let notificationUUIDs = Set(Whoop5GATTProfile.notificationCharacteristicUUIDs.map { $0.lowercased() })
+            let channels = Set(Whoop5GATTProfile.notificationCharacteristicUUIDs.map { $0.lowercased() })
             var updates: [StoredWhoopHistoricalRecord] = []
-            updates.reserveCapacity(stored.count)
+            for existing in stored {
+                let needsR18 = existing.layout == 18 && existing.decoderVersion < 5
+                let needsR26 = existing.layout == 26 &&
+                    (existing.decoderVersion < 2 || isOpaque(existing.payload))
+                guard (needsR18 || needsR26),
+                      existing.serviceUUID.lowercased() == Whoop5GATTProfile.serviceUUID.lowercased(),
+                      channels.contains(existing.characteristicUUID.lowercased()) else { continue }
+                let expectedLength = existing.layout == 18 ? 124 : 88
+                guard existing.rawFrame.count == expectedLength else { continue }
 
-            for existing in stored where
-                existing.layout == 18 &&
-                existing.decoderVersion < 5 &&
-                existing.serviceUUID.lowercased() == Whoop5GATTProfile.serviceUUID.lowercased() &&
-                notificationUUIDs.contains(existing.characteristicUUID.lowercased()) &&
-                existing.rawFrame.count == 124 {
                 do {
                     let frame = try Whoop5FrameDecoder.decode(Array(existing.rawFrame))
                     let parsed = try Whoop5HistoricalRecordParser.parse(
-                        frame, policy: .firmware504410R18
+                        frame, policy: .firmware504410R18R26
                     )
-                    guard parsed.header != nil, case .r18 = parsed.payload else { continue }
-                    updates.append(
-                        StoredWhoopHistoricalRecord(
-                            id: existing.id,
-                            deviceID: existing.deviceID,
-                            receivedAt: existing.receivedAt,
-                            serviceUUID: existing.serviceUUID,
-                            characteristicUUID: existing.characteristicUUID,
-                            record: parsed,
-                            decoderVersion: 5
-                        )
-                    )
+                    let version: Int
+                    if parsed.layout == 18, case .r18 = parsed.payload {
+                        version = 5
+                    } else if parsed.layout == 26, case .r26 = parsed.payload {
+                        version = 2
+                    } else { continue }
+                    guard parsed.header != nil else { continue }
+                    updates.append(StoredWhoopHistoricalRecord(
+                        id: existing.id, deviceID: existing.deviceID,
+                        receivedAt: existing.receivedAt,
+                        serviceUUID: existing.serviceUUID,
+                        characteristicUUID: existing.characteristicUUID,
+                        record: parsed, decoderVersion: version
+                    ))
                 } catch {
-                    // A stored frame that fails current CRC/shape checks remains untouched and raw.
+                    // Preserve any frame that fails CRC or exact-shape validation unchanged.
                     continue
                 }
             }
 
-            guard !updates.isEmpty else { return }
-            try await repository.updateDecodedHistoricalRecords(updates)
-            storedHistoricalRecordCount = try await repository.historicalRecordCount()
+            if !updates.isEmpty {
+                try await repository.updateDecodedHistoricalRecords(updates)
+                storedHistoricalRecordCount = try await repository.historicalRecordCount()
+            }
             await refreshWhoopBandStateDiagnostics(deviceID: deviceID)
-            storageStatus = "Aggiornamento storico completato · \(updates.count) record R18 riletti · frame raw e provenienza invariati. RR storici in ms, ancora solo diagnostici."
+            if !updates.isEmpty {
+                storageStatus = "Aggiornamento storico completato · \(updates.count) record R18/R26 riletti · frame raw e provenienza invariati. R26 resta solo diagnostico."
+            }
         } catch {
-            storageStatus = "Aggiornamento decodifica R18 non riuscito: \(error.localizedDescription)"
+            storageStatus = "Aggiornamento decodifica storico non riuscito: \(error.localizedDescription)"
         }
+    }
+
+    private func isOpaque(_ payload: Whoop5HistoricalRecordPayload) -> Bool {
+        if case .opaque = payload { return true }
+        return false
     }
 
     /// Processes a validated type-49 boundary and returns the original END token only
@@ -450,6 +465,7 @@ final class AppModel: ObservableObject {
             let historicalRecords = try await repository.historicalRecords(limit: 50_000)
             whoopBandStateDiagnostics = Whoop5BandStateAnalyzer.analyze(records: historicalRecords)
             whoopR18SensorDiagnostics = Whoop5R18SensorAnalyzer.analyze(records: historicalRecords)
+            whoopR26OpticalDiagnostics = Whoop5R26OpticalAnalyzer.analyze(records: historicalRecords)
             let recentSamples = try await repository.latestSamples(limit: 5_000, origin: .whoop)
             recentRRIntervals = recentSamples.filter { $0.kind == .rrIntervalMilliseconds }
             rrSequenceTracker.restore(from: recentRRIntervals)
@@ -480,6 +496,7 @@ final class AppModel: ObservableObject {
             let records = try await repository.historicalRecords(deviceID: deviceID, limit: 50_000)
             whoopBandStateDiagnostics = Whoop5BandStateAnalyzer.analyze(records: records)
             whoopR18SensorDiagnostics = Whoop5R18SensorAnalyzer.analyze(records: records)
+            whoopR26OpticalDiagnostics = Whoop5R26OpticalAnalyzer.analyze(records: records)
         } catch {
             // Diagnostics must never interfere with a durable HISTORY_END commit or ACK.
             storageStatus = "Storico salvato; diagnostica band-state non aggiornata: \(error.localizedDescription)"
