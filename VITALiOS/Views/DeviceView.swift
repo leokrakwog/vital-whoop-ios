@@ -290,7 +290,7 @@ struct DeviceView: View {
                         Panel {
                             SectionHeading(
                                 title: "Finestre ottiche storiche · R26",
-                                subtitle: "WHOOP 5 · 25 codici raw per record · nessuna unità calibrata"
+                                subtitle: "WHOOP 5 · 25 codici raw per record · passo temporale non validato · nessuna unità calibrata"
                             )
                             HStack(alignment: .top, spacing: 12) {
                                 VStack(alignment: .leading, spacing: 3) {
@@ -316,6 +316,14 @@ struct DeviceView: View {
                                     .font(.system(size: 10, design: .monospaced)).foregroundStyle(VITALTheme.muted)
                             }
                             Text("Indici consecutivi: \(diagnostics.consecutiveRecordTransitions)/\(diagnostics.recordTransitionCount) · status raw distinti: \(diagnostics.distinctMotionSummaryRawCount) · padding non-zero: \(diagnostics.nonzeroPaddingCount)")
+                                .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
+                            if let rawMin = diagnostics.minimumReconstructedCode,
+                               let rawMedian = diagnostics.medianReconstructedCode,
+                               let rawMax = diagnostics.maximumReconstructedCode {
+                                Text("Codici ricostruiti min / mediana / max: \(rawMin) / \(String(format: "%.1f", rawMedian)) / \(rawMax)")
+                                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(VITALTheme.muted)
+                            }
+                            Text("Delta raw · +\(diagnostics.positiveDeltaCount) / −\(diagnostics.negativeDeltaCount) / 0 \(diagnostics.zeroDeltaCount) · saturazioni Int16: +\(diagnostics.saturatedPositiveDeltaCount) / −\(diagnostics.saturatedNegativeDeltaCount)")
                                 .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)
                             Text("Footer grezzi non-zero · on-wrist: \(diagnostics.nonzeroOnWristSummaryCount) · signal-acceptance: \(diagnostics.nonzeroSignalAcceptanceCount). Nessuna lunghezza d'onda o calibrazione, nessuna SpO2 e nessun uso per sonno, HRV o Readiness.")
                                 .font(.system(size: 10)).foregroundStyle(VITALTheme.muted)

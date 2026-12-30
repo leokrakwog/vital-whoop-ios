@@ -38,7 +38,7 @@
 - [x] Activate only the R18 packet-47 structural parser for WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, gated by exact firmware, hardware, 124-byte length and marker 0x80 from the physical capture.
 - [x] Re-decode already-persisted opaque R18 frames in-place after the matching firmware/hardware identity is confirmed, preserving raw frames and provenance.
 - [x] Validate the R26 88-byte envelope on physical 50.44.1.0 / WG50_r45 captures; the updated full archive contains 58 CRC-valid frames across two bursts, with 1,450 raw codes and no nonzero padding; expose raw codes only.
-- [x] Verify opaque-to-typed R26 persistence across SQLite reopen and JSON archive round-trip, retaining frame bytes, identity and receive-time provenance.
+- [x] Verify opaque-to-typed R26 persistence across SQLite reopen and JSON archive round-trip, retaining frame bytes, identity and receive-time provenance.\n- [x] Expose aggregate raw-code range, delta direction and Int16 saturation diagnostics without assigning sample timing or calibrated units.
 - [ ] Validate R20/R21 and unknown-layout handling against physical captures from each supported firmware version; synthetic tests alone are not device validation.
 - [x] Add an atomic storage boundary that commits one device's raw frames, decoded samples and opaque cursor together; restore the cursor byte-for-byte after restart.
 - [x] Add an atomic API capable of committing typed history records, raw frames, scalar samples and a cursor together; passive receive does not advance the cursor.

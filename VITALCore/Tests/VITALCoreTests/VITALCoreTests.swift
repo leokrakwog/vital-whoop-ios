@@ -1502,6 +1502,8 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         timestampSeconds: UInt32 = 1_700_000_000,
         burstCounter: UInt16 = 39,
         rawBaseValue: UInt32 = 147_954,
+        firstDelta: Int16 = 190,
+        secondDelta: Int16 = -462,
         onWristSummaryRaw: UInt8 = 1,
         signalAcceptanceRaw: UInt8 = 0
     ) throws -> StoredWhoopHistoricalRecord {
@@ -1512,8 +1514,8 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         put16(25, &b, 19)
         put16(burstCounter, &b, 21)
         put32(rawBaseValue, &b, 23)
-        put16(UInt16(bitPattern: 190), &b, 27)
-        put16(UInt16(bitPattern: -462), &b, 29)
+        put16(UInt16(bitPattern: firstDelta), &b, 27)
+        put16(UInt16(bitPattern: secondDelta), &b, 29)
         put32(0x3BC8_0000, &b, 75)
         put16(2_912, &b, 79)
         b[81] = onWristSummaryRaw
@@ -1646,6 +1648,7 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
             try makeStoredR26Record(
                 recordIndex: 110, timestampSeconds: 1_700_000_010,
                 burstCounter: 44, rawBaseValue: 150_000,
+                firstDelta: Int16.max, secondDelta: Int16.min,
                 onWristSummaryRaw: 0
             )
         ]
@@ -1661,6 +1664,14 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         XCTAssertEqual(diagnostics.minimumBaseCode, 100_000)
         XCTAssertEqual(diagnostics.medianBaseCode ?? 0, 150_000, accuracy: 0.001)
         XCTAssertEqual(diagnostics.maximumBaseCode, 200_000)
+        XCTAssertEqual(diagnostics.minimumReconstructedCode, 99_728)
+        XCTAssertEqual(diagnostics.medianReconstructedCode ?? 0, 149_999, accuracy: 0.001)
+        XCTAssertEqual(diagnostics.maximumReconstructedCode, 200_190)
+        XCTAssertEqual(diagnostics.positiveDeltaCount, 3)
+        XCTAssertEqual(diagnostics.negativeDeltaCount, 3)
+        XCTAssertEqual(diagnostics.zeroDeltaCount, 66)
+        XCTAssertEqual(diagnostics.saturatedPositiveDeltaCount, 1)
+        XCTAssertEqual(diagnostics.saturatedNegativeDeltaCount, 1)
         XCTAssertEqual(diagnostics.nonzeroOnWristSummaryCount, 2)
         XCTAssertEqual(diagnostics.nonzeroSignalAcceptanceCount, 1)
         XCTAssertEqual(diagnostics.nonzeroPaddingCount, 0)
