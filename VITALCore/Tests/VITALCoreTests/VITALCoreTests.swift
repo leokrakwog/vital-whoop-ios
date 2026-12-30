@@ -943,50 +943,6 @@ final class DailySnapshotRepositoryTests: XCTestCase {
 }
 
 final class SQLiteRepositoryTests: XCTestCase {
-    private func makeStoredR26Record(
-        deviceID: String = "whoop-r26-archive-test",
-        recordIndex: UInt32 = 1_234,
-        timestampSeconds: UInt32 = 1_700_000_000,
-        burstCounter: UInt16 = 39,
-        rawBaseValue: UInt32 = 147_954,
-        onWristSummaryRaw: UInt8 = 1,
-        signalAcceptanceRaw: UInt8 = 0
-    ) throws -> StoredWhoopHistoricalRecord {
-        var b = [UInt8](repeating: 0, count: 88)
-        b[8] = 47; b[9] = 26; b[10] = 0x80
-        put32(recordIndex, &b, 11)
-        put32(timestampSeconds, &b, 15)
-        put16(25, &b, 19)
-        put16(burstCounter, &b, 21)
-        put32(rawBaseValue, &b, 23)
-        put16(UInt16(bitPattern: 190), &b, 27)
-        put16(UInt16(bitPattern: -462), &b, 29)
-        put32(0x3BC8_0000, &b, 75)
-        put16(2_912, &b, 79)
-        b[81] = onWristSummaryRaw
-        b[82] = signalAcceptanceRaw
-        b[83] = 0
-
-        let inner = Array(b[8..<84])
-        b[0] = 0xAA; b[1] = 0x01
-        put16(UInt16(inner.count + 4), &b, 2)
-        put16(Whoop5FrameDecoder.crc16Modbus(Array(b[0..<6])), &b, 6)
-        put32(Whoop5FrameDecoder.crc32(inner), &b, 84)
-
-        let parsed = try Whoop5HistoricalRecordParser.parse(
-            Whoop5FrameDecoder.decode(b),
-            policy: .firmware504410R18R26
-        )
-        return StoredWhoopHistoricalRecord(
-            deviceID: deviceID,
-            receivedAt: Date(timeIntervalSince1970: TimeInterval(timestampSeconds) + 10),
-            serviceUUID: Whoop5GATTProfile.serviceUUID,
-            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
-            record: parsed,
-            decoderVersion: 2
-        )
-    }
-
     private func temporaryDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("VITALSQLiteTests-\(UUID().uuidString)", isDirectory: true)
@@ -1540,6 +1496,50 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
             record: parsed
         )
     }
+    private func makeStoredR26Record(
+        deviceID: String = "whoop-r26-archive-test",
+        recordIndex: UInt32 = 1_234,
+        timestampSeconds: UInt32 = 1_700_000_000,
+        burstCounter: UInt16 = 39,
+        rawBaseValue: UInt32 = 147_954,
+        onWristSummaryRaw: UInt8 = 1,
+        signalAcceptanceRaw: UInt8 = 0
+    ) throws -> StoredWhoopHistoricalRecord {
+        var b = [UInt8](repeating: 0, count: 88)
+        b[8] = 47; b[9] = 26; b[10] = 0x80
+        put32(recordIndex, &b, 11)
+        put32(timestampSeconds, &b, 15)
+        put16(25, &b, 19)
+        put16(burstCounter, &b, 21)
+        put32(rawBaseValue, &b, 23)
+        put16(UInt16(bitPattern: 190), &b, 27)
+        put16(UInt16(bitPattern: -462), &b, 29)
+        put32(0x3BC8_0000, &b, 75)
+        put16(2_912, &b, 79)
+        b[81] = onWristSummaryRaw
+        b[82] = signalAcceptanceRaw
+        b[83] = 0
+
+        let inner = Array(b[8..<84])
+        b[0] = 0xAA; b[1] = 0x01
+        put16(UInt16(inner.count + 4), &b, 2)
+        put16(Whoop5FrameDecoder.crc16Modbus(Array(b[0..<6])), &b, 6)
+        put32(Whoop5FrameDecoder.crc32(inner), &b, 84)
+
+        let parsed = try Whoop5HistoricalRecordParser.parse(
+            Whoop5FrameDecoder.decode(b),
+            policy: .firmware504410R18R26
+        )
+        return StoredWhoopHistoricalRecord(
+            deviceID: deviceID,
+            receivedAt: Date(timeIntervalSince1970: TimeInterval(timestampSeconds) + 10),
+            serviceUUID: Whoop5GATTProfile.serviceUUID,
+            characteristicUUID: Whoop5GATTProfile.notificationCharacteristicUUIDs[0],
+            record: parsed,
+            decoderVersion: 2
+        )
+    }
+
     private func temporaryDirectory() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
@@ -1731,9 +1731,12 @@ final class WhoopHistoricalRecordPersistenceTests: XCTestCase {
         )
         let archiveRoundTrip = try VITALDataArchive.decodeJSON(archive.jsonData())
         XCTAssertEqual(archiveRoundTrip.historicalRecords.count, 1)
-        XCTAssertEqual(archiveRoundTrip.historicalRecords.first?.rawFrame, source.rawFrame)
-        XCTAssertEqual(archiveRoundTrip.historicalRecords.first?.payload, source.payload)
-        XCTAssertEqual(archiveRoundTrip.historicalRecords.first?.decoderVersion, 2)
+        guard let archivedRecord = archiveRoundTrip.historicalRecords.first else {
+            return XCTFail("Expected R26 record in portable archive")
+        }
+        XCTAssertEqual(archivedRecord.rawFrame, source.rawFrame)
+        XCTAssertEqual(archivedRecord.payload, source.payload)
+        XCTAssertEqual(archivedRecord.decoderVersion, 2)
     }
 
     func testCompletedHistoricalChunkBatchPersistsEndMetadataAndRecordsTogether() async throws {

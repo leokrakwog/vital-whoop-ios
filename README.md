@@ -153,9 +153,9 @@ See STORAGE_SCHEMA.md for table details and migration behavior.
 - Missing or low-quality inputs produce insufficient data, not a fabricated score.
 - VITAL Readiness is a transparent experimental heuristic, not WHOOP's proprietary score and not clinically validated.
 - Sleep and Load screens still contain illustrative values where real inputs are unavailable.
-- The app targets iOS 16+. Physical discovery, notification delivery, reconnect behaviour and firmware compatibility must be verified with the user's WHOOP 5.0 running firmware 50.41.1.0.
+- The app targets iOS 16+. Physical discovery, notification delivery and history-record acquisition have been exercised with WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0; background and long-duration reconnect behaviour, plus other firmware profiles, still require separate testing.
 - The upstream WHOOP 5 profile reference consulted for the GATT notification UUIDs currently identifies firmware 50.42.1.0 as its evidence boundary. This does not establish that all operations or record layouts work on 50.41.1.0.
-- On WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, the live history path structurally decodes only the observed R18 packet-47 envelope. R18 RR values remain diagnostic-only and are not used in PRV, HRV or Readiness; other packet-47 layouts remain raw until separately validated. Type-49 history transfer and chunk ACKs have been observed on this physical profile.
+- On WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, the live history path structurally decodes only the physically validated R18 and R26 packet-47 envelopes. R18 RR values remain diagnostic-only; R26 remains uncalibrated raw optical data. Neither is used for PRV, HRV or Readiness. R20/R21 and other packet-47 layouts remain raw until separately validated. Type-49 history transfer and chunk ACKs have been observed on this physical profile.
 
 ## Privacy
 

@@ -51,7 +51,7 @@ Applied schema version, migration name and application timestamp.
 - Portable JSON archive export and validated non-destructive restore are implemented for snapshots, physiological samples, original BLE payloads, decoded historical records and supported user settings. Archive schema v3 remains backward-compatible with schema-v1/2 imports.
 - No raw-frame retention policy yet; storage size should be monitored once live collection is tested.
 - WHOOP 5 realtime packet type 40 is decoded into HR/RR samples. On the exact WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 profile, physically validated R18 and R26 type-47 layouts are decoded diagnostically; R26 remains raw-only. Other type-47 layouts and firmware profiles remain opaque until independently validated. Type-49 history boundaries and the normal chunk/ACK state machine are implemented; synthetic CI coverage does not replace physical-device validation.
-- The current iOS BLE path has not yet been validated against the physical WHOOP 5.0 firmware 50.41.1.0.
+- Physical history ingestion and target-gated R18/R26 decoding have been exercised on WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0. Other firmware profiles, R20/R21 layouts and long-duration background reconnect behaviour remain unvalidated.
 
 
 ## Protocol-capture export (no database schema change)

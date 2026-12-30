@@ -50,7 +50,7 @@
 - [x] Require a successful CoreBluetooth write-with-response completion for every command; hold or omit ACK on missing token, queue error or failed local commit.
 - [x] Add a history watchdog and a manual repeat-sync action; unacknowledged chunks remain replayable.
 - [x] Expand the offline type-47 reference decoder to R16/R17 ECG and R22 queued-channel records, with raw-value preservation and synthetic CRC-valid tests.
-- [x] Enforce opaqueOnly on the live type-47 path even for exact known frame lengths.
+- [x] Enforce an exact live type-47 firmware allowlist: decode only validated R18/R26 frames on 50.44.1.0 / WG50_r45; retain unvalidated layouts and profiles as opaque records.
 - [x] Verify the CLIENT_HELLO/history transfer path reaches HISTORY_COMPLETE and two chunk ACK writes on physical WHOOP firmware 50.44.1.0 / WG50_r45; further firmware profiles still require independent captures.
 - [x] Persist type-47 frames as raw records with the original GATT channel and phone receive time; exact retransmissions are deduplicated per device/channel.
 - [x] Decode the R18 header and structural fields on device for firmware 50.44.1.0 / WG50_r45; R18 RR words remain diagnostic-only pending independent semantic validation.
