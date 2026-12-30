@@ -40,18 +40,79 @@ public struct Whoop5R18Summary: Codable, Sendable, Equatable {
     public let rrIntervalsMilliseconds: [UInt32]
     public let qualityFlagsRaw: UInt8
     public let bandState: Whoop5R18BandState?
+
+    // Optional backing fields keep previously persisted Codable rows readable while raw frames migrate.
+    public let dynamicAccelerationGRaw: Float?
+    public let gravityXGRaw: Float?
+    public let gravityYGRaw: Float?
+    public let gravityZGRaw: Float?
+    public let stepCounterRaw: UInt16?
+    public let cadenceRaw: UInt16?
+    public let hardwareStepCounterRaw: UInt16?
+    public let activityClassRaw: UInt8?
+    public let auxiliaryTemperature1Raw: Int16?
+    public let auxiliaryTemperature2Raw: Int16?
+    public let skinTemperatureRaw: UInt16?
+    /// Byte 82 is retained as an experimental/status value; it is not emitted as SpO2.
+    public let spo2StatusRaw: UInt8?
+
     public var bandSleepStateRaw: UInt8? { bandState?.sleepStateRaw }
     public var onWristValidityRaw: UInt8? { bandState?.onWristValidityRaw }
     public var wakeQualityRaw: UInt8? { bandState?.wakeQualityRaw }
 
-    public init(heartRateBPM: UInt8, rrRawWords: [UInt16],
-                rrIntervalsMilliseconds: [UInt32], qualityFlagsRaw: UInt8,
-                bandState: Whoop5R18BandState? = nil) {
+    public var skinTemperatureCelsius: Double? {
+        guard let raw = skinTemperatureRaw else { return nil }
+        let value = Double(raw) / 100
+        return (5...45).contains(value) ? value : nil
+    }
+    public var auxiliaryTemperature1Celsius: Double? {
+        guard let raw = auxiliaryTemperature1Raw else { return nil }
+        let value = Double(raw) / 10
+        return (0...60).contains(value) ? value : nil
+    }
+    public var auxiliaryTemperature2Celsius: Double? {
+        guard let raw = auxiliaryTemperature2Raw else { return nil }
+        let value = Double(raw) / 10
+        return (0...60).contains(value) ? value : nil
+    }
+    public var dynamicAccelerationG: Double? {
+        guard let raw = dynamicAccelerationGRaw, raw.isFinite else { return nil }
+        return Double(raw)
+    }
+    public var gravityMagnitudeG: Double? {
+        guard let x = gravityXGRaw, let y = gravityYGRaw, let z = gravityZGRaw,
+              x.isFinite, y.isFinite, z.isFinite else { return nil }
+        let dx = Double(x), dy = Double(y), dz = Double(z)
+        return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+
+    public init(
+        heartRateBPM: UInt8, rrRawWords: [UInt16], rrIntervalsMilliseconds: [UInt32],
+        qualityFlagsRaw: UInt8, bandState: Whoop5R18BandState? = nil,
+        dynamicAccelerationGRaw: Float? = nil,
+        gravityXGRaw: Float? = nil, gravityYGRaw: Float? = nil, gravityZGRaw: Float? = nil,
+        stepCounterRaw: UInt16? = nil, cadenceRaw: UInt16? = nil,
+        hardwareStepCounterRaw: UInt16? = nil, activityClassRaw: UInt8? = nil,
+        auxiliaryTemperature1Raw: Int16? = nil, auxiliaryTemperature2Raw: Int16? = nil,
+        skinTemperatureRaw: UInt16? = nil, spo2StatusRaw: UInt8? = nil
+    ) {
         self.heartRateBPM = heartRateBPM
         self.rrRawWords = rrRawWords
         self.rrIntervalsMilliseconds = rrIntervalsMilliseconds
         self.qualityFlagsRaw = qualityFlagsRaw
         self.bandState = bandState
+        self.dynamicAccelerationGRaw = dynamicAccelerationGRaw
+        self.gravityXGRaw = gravityXGRaw
+        self.gravityYGRaw = gravityYGRaw
+        self.gravityZGRaw = gravityZGRaw
+        self.stepCounterRaw = stepCounterRaw
+        self.cadenceRaw = cadenceRaw
+        self.hardwareStepCounterRaw = hardwareStepCounterRaw
+        self.activityClassRaw = activityClassRaw
+        self.auxiliaryTemperature1Raw = auxiliaryTemperature1Raw
+        self.auxiliaryTemperature2Raw = auxiliaryTemperature2Raw
+        self.skinTemperatureRaw = skinTemperatureRaw
+        self.spo2StatusRaw = spo2StatusRaw
     }
 }
 public struct Whoop5R20OpticalBlock: Codable, Sendable, Equatable {
@@ -271,7 +332,20 @@ public enum Whoop5HistoricalRecordParser {
         let ms = words.filter { $0 > 0 }.map { UInt32($0) }
         return Whoop5R18Summary(
             heartRateBPM: b[22], rrRawWords: words, rrIntervalsMilliseconds: ms,
-            qualityFlagsRaw: b[36], bandState: Whoop5R18BandState(rawByte: b[81])
+            qualityFlagsRaw: b[36],
+            bandState: Whoop5R18BandState(rawByte: b[81]),
+            dynamicAccelerationGRaw: f32(b, 41),
+            gravityXGRaw: f32(b, 45),
+            gravityYGRaw: f32(b, 49),
+            gravityZGRaw: f32(b, 53),
+            stepCounterRaw: u16(b, 57),
+            cadenceRaw: u16(b, 59),
+            hardwareStepCounterRaw: u16(b, 61),
+            activityClassRaw: b[63],
+            auxiliaryTemperature1Raw: Int16(bitPattern: u16(b, 69)),
+            auxiliaryTemperature2Raw: Int16(bitPattern: u16(b, 71)),
+            skinTemperatureRaw: u16(b, 73),
+            spo2StatusRaw: b[82]
         )
     }
 
@@ -342,5 +416,8 @@ public enum Whoop5HistoricalRecordParser {
     }
     private static func u32(_ b: [UInt8], _ i: Int) -> UInt32 {
         UInt32(b[i]) | (UInt32(b[i + 1]) << 8) | (UInt32(b[i + 2]) << 16) | (UInt32(b[i + 3]) << 24)
+    }
+    private static func f32(_ b: [UInt8], _ i: Int) -> Float {
+        Float(bitPattern: u32(b, i))
     }
 }
