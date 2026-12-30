@@ -1,5 +1,16 @@
 # VITAL — source audit and implementation decisions
 
+## WHOOP 5 R26 physical structural validation — 50.44.1.0 / WG50_r45
+
+The VITAL export produced by app version 0.16.12 (build 35) contains 18 type-47/R26 records from the user's physical WHOOP 5.0. All 18 frames are 88 bytes, pass the format-1 header CRC16 and body CRC32 checks, carry marker 0x80, and have consecutive record indexes with header timestamps advancing by one second. Each frame has the documented fixed envelope, a u32 raw base code, 24 signed 16-bit deltas, a two-byte burst field, and raw footer values. The observed R26 burst windows are retained as one base plus 24 adjacent deltas (25 reconstructed codes); no attempt is made to recover information lost to delta clipping.
+
+This capture provides target-firmware structural evidence for the 50.44.1.0 / WG50_r45 allowlist. It does not validate optical wavelength identity, calibration, sample-rate accuracy, clinical signal-quality vocabulary, SpO2, sleep staging or any derived physiological measure. The raw motion-summary bits, status word, on-wrist-related summary and signal-acceptance byte remain uninterpreted. R26 is therefore enabled only as a raw diagnostic record; it creates no HR/RR samples and feeds no sleep, HRV, Readiness or Recovery calculation. Other layouts and firmware profiles remain opaque.
+
+The on-device policy checks exact hardware/firmware identity, 88-byte length, marker 0x80 and both frame CRCs. Existing opaque R26 rows are re-read from their original frames while preserving their record UUID, channel, device and phone receive timestamp. No user biometric frame bytes are committed to the repository.
+
+Protocol reference: https://github.com/ryanbr/noop/blob/main/docs/PROTOCOL_SENSORS.md#r26-compact-optical-window (the published layout's common baseline is 50.42.1.0; this VITAL activation is separately backed by the user's 50.44.1.0 physical capture).
+
+
 Audit date: 2026-12-21
 
 ## Repository comparison

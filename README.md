@@ -1,5 +1,10 @@
 # VITAL
 
+## Latest milestone: 0.16.18 (build 41)
+
+The physical WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 profile has target-gated structural decoding for R18 and R26 history records. R26 contributes 25 reconstructed raw optical codes per record, but wavelengths, calibration and signal-acceptance vocabulary remain unresolved. VITAL exposes structural coverage only; it does not calculate SpO2 or use R26 for sleep, HRV or Readiness. R20, R21 and other firmware profiles remain opaque until separately validated.
+
+
 A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent project with a transparent analytics layer. It is not affiliated with WHOOP.
 
 ## Current milestone — 0.16.17 (build 40)

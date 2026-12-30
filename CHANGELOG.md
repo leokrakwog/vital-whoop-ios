@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.18 (build 41)
+
+- Enables target-gated R26 decoding only for WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0, backed by 18 physical 88-byte R26 frames with valid CRCs, marker 0x80, consecutive record indexes and one-second header timestamps.
+- Keeps the R26 base code, 24 signed deltas, burst counter, motion bits and footer values raw. No wavelength, calibrated unit, SpO2, sleep stage or physiological metric is inferred.
+- Re-decodes previously stored opaque R26 records from their original CRC-validated frames when the exact device identity is confirmed; raw bytes, record IDs, channel and receive timestamps remain unchanged.
+- Adds R26 raw-coverage diagnostics to Device and regression tests for target gating, marker/length fallback and signed-delta reconstruction.
+- R20, R21 and all unvalidated firmware/layout combinations remain opaque.
+
 ## 0.16.17 (build 40)
 
 - Adds a bounded, read-only WHOOP 5 GET_DATA_RANGE (command 34) preflight for the exact validated profile 50.44.1.0 / WG50_r45.
