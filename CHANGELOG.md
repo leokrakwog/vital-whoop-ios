@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.10 (build 33)
+
+- Re-decodes previously persisted opaque R18 frames after the exact WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 identity is confirmed; no second strap transfer is required for records already stored locally.
+- Updates only parsed metadata/payload fields in SQLite, retaining the original frame bytes, record ID, device, channel and phone receive timestamp.
+- Keeps historical RR fields diagnostic-only and out of physiological samples, PRV, HRV, Readiness and training load.
+- Adds a persistence regression test covering opaque-to-R18 re-decoding across database reopen.
+- Waits for readable firmware and hardware identity before CLIENT_HELLO; other profiles remain opaque.
+
 ## 0.16.9 (build 32)
 
 - Validates the WHOOP 5.0 50.44.1.0 / WG50_r45 profile against a physical protocol capture containing 18 CRC-valid 124-byte R18 records with the expected marker and sequential record headers.
