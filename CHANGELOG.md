@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.11 (build 34)
+
+- Keep the last successful SQLite commit status visible while incoming BLE events are coalesced for the next write, preventing the Device screen from flickering between queued and updated during normal live acquisition.
+- Save failures remain explicit and continue to report that data is retained in the pending queue.
+
 ## 0.16.10 (build 33)
 
 - Re-decodes previously persisted opaque R18 frames after the exact WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 identity is confirmed; no second strap transfer is required for records already stored locally.
