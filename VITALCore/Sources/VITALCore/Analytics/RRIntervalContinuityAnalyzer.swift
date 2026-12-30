@@ -98,8 +98,8 @@ public enum RRIntervalContinuityAnalyzer {
                 continue
             }
 
-            if let previousTimestamp {
-                let gap = sample.timestamp.timeIntervalSince(previousTimestamp)
+            if let previous = previousTimestamp {
+                let gap = sample.timestamp.timeIntervalSince(previous)
                 if gap < 0 || gap > maximumGapSeconds {
                     finishCurrentRun()
                     currentCount = 0
