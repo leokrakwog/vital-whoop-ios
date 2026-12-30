@@ -94,6 +94,7 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
     private var historyRequestSequence: UInt8?
     private var nextWhoopCommandSequence: UInt8 = 2
     private var historyWatchdogTask: Task<Void, Never>?
+    private var requiresDeviceInformationBeforeHandshake = false
 
     override init() {
         super.init()
@@ -354,6 +355,11 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         guard !clientHelloQueued, !clientHelloAccepted,
               !supportedWhoopNotificationChannels.isEmpty,
               Set(activeNotificationChannels) == supportedWhoopNotificationChannels else { return }
+        guard !requiresDeviceInformationBeforeHandshake ||
+              (firmwareRevision != nil && hardwareRevision != nil) else {
+            whoopHistorySyncStatus = "Canali WHOOP sottoscritti · attendo firmware e hardware prima dell'handshake."
+            return
+        }
         guard commandCharacteristic?.properties.contains(.write) == true else {
             whoopHistorySyncStatus = "Canali di notifica attivi, ma la caratteristica comando non espone write con risposta."
             return
@@ -434,6 +440,13 @@ final class WhoopBLEScanner: NSObject, ObservableObject {
         historyWatchdogTask?.cancel()
         historyWatchdogTask = nil
         commandCharacteristic = nil
+        requiresDeviceInformationBeforeHandshake = false
+        deviceModelNumber = nil
+        firmwareRevision = nil
+        hardwareRevision = nil
+        manufacturerName = nil
+        whoopCharacteristics = []
+        activeNotificationChannels = []
         supportedWhoopNotificationChannels.removeAll()
         queuedCommandWrites.removeAll()
         inFlightCommandWrite = nil
@@ -683,6 +696,7 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         let foundHeartRate = services.contains { $0.uuid == Self.heartRateServiceUUID }
         let foundBattery = services.contains { $0.uuid == Self.batteryServiceUUID }
         let foundDeviceInfo = services.contains { $0.uuid == Self.deviceInformationServiceUUID }
+        requiresDeviceInformationBeforeHandshake = foundDeviceInfo
 
         for service in services {
             if service.uuid == Self.serviceUUID {
@@ -713,13 +727,28 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard connectedPeripheral?.identifier == peripheral.identifier else { return }
         guard error == nil, let characteristics = service.characteristics else {
+            if service.uuid == Self.deviceInformationServiceUUID {
+                requiresDeviceInformationBeforeHandshake = false
+                maybeStartWhoopClientHello()
+            }
             status = "Errore durante la lettura delle caratteristiche: \(error?.localizedDescription ?? "risposta non valida")."
             return
         }
 
         if service.uuid == Self.deviceInformationServiceUUID {
+            let readableUUIDs = Set(
+                characteristics
+                    .filter { $0.properties.contains(.read) }
+                    .map { $0.uuid }
+            )
+            requiresDeviceInformationBeforeHandshake =
+                readableUUIDs.contains(Self.firmwareRevisionStringUUID) &&
+                readableUUIDs.contains(Self.hardwareRevisionStringUUID)
             for characteristic in characteristics where characteristic.properties.contains(.read) {
                 peripheral.readValue(for: characteristic)
+            }
+            if !requiresDeviceInformationBeforeHandshake {
+                maybeStartWhoopClientHello()
             }
         }
 
@@ -825,6 +854,11 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard connectedPeripheral?.identifier == peripheral.identifier else { return }
         guard error == nil, let value = characteristic.value else {
+            if characteristic.uuid == Self.firmwareRevisionStringUUID ||
+               characteristic.uuid == Self.hardwareRevisionStringUUID {
+                requiresDeviceInformationBeforeHandshake = false
+                maybeStartWhoopClientHello()
+            }
             if let error {
                 status = "Lettura GATT non riuscita: \(error.localizedDescription)"
             }
@@ -840,7 +874,14 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
         if deviceInfoUUIDs.contains(characteristic.uuid) {
             guard let text = String(data: value, encoding: .utf8)?
                 .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines)),
-                  !text.isEmpty else { return }
+                  !text.isEmpty else {
+                if characteristic.uuid == Self.firmwareRevisionStringUUID ||
+                   characteristic.uuid == Self.hardwareRevisionStringUUID {
+                    requiresDeviceInformationBeforeHandshake = false
+                    maybeStartWhoopClientHello()
+                }
+                return
+            }
             switch characteristic.uuid {
             case Self.modelNumberStringUUID:
                 deviceModelNumber = text
@@ -861,6 +902,10 @@ extension WhoopBLEScanner: @preconcurrency CBPeripheralDelegate {
             default:
                 break
             }
+            if firmwareRevision != nil && hardwareRevision != nil {
+                requiresDeviceInformationBeforeHandshake = false
+            }
+            maybeStartWhoopClientHello()
             return
         }
 
