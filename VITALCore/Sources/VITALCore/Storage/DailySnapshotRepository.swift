@@ -105,6 +105,11 @@ public actor DailySnapshotRepository {
         try database.save(historicalRecords: historicalRecords)
     }
 
+    /// Replaces parsed fields for existing records while retaining the original raw frame and provenance.
+    public func updateDecodedHistoricalRecords(_ records: [StoredWhoopHistoricalRecord]) async throws {
+        try database.updateDecodedHistoricalRecords(records)
+    }
+
     public func historicalRecordCount(deviceID: String? = nil) async throws -> Int {
         try database.historicalRecordCount(deviceID: deviceID)
     }
