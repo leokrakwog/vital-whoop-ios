@@ -229,7 +229,7 @@ final class Whoop5HistoricalMetadataTests: XCTestCase {
         XCTAssertEqual(result?.medianSkinTemperatureCelsius, 33.9)
         XCTAssertEqual(result?.medianAuxiliaryTemperature1Celsius, 30.7)
         XCTAssertEqual(result?.medianAuxiliaryTemperature2Celsius, 32.1)
-        XCTAssertEqual(result?.medianDynamicAccelerationG, 0.2)
+        XCTAssertEqual(result?.medianDynamicAccelerationG ?? .nan, 0.2, accuracy: 1e-6)
         XCTAssertEqual(result?.medianGravityMagnitudeG, 1.0)
         XCTAssertEqual(result?.latestHardwareStepCounterRaw, 3_502)
         XCTAssertEqual(result?.nonzeroByte82Count, 2)
