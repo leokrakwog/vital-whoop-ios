@@ -42,3 +42,10 @@ R18's HR and RR fields are exposed only as structural/diagnostic record data. Th
 ## Tests
 
 Synthetic CRC-valid fixtures exercise the firmware-gated R18 policy, marker requirement and opaque fallback for unvalidated layouts. Raw biometric capture payloads are deliberately excluded from test resources and repository history.
+
+
+## Persisted-record refresh in 0.16.10
+
+Build 33 adds a one-time, identity-gated refresh of records already present in the local SQLite database. When the connected WHOOP reports exactly firmware 50.44.1.0 and hardware WG50_r45, VITAL revalidates eligible stored 124-byte R18 raw frames and updates only the decoded header/payload and decoder version. It preserves the same database record ID, original raw frame, device ID, GATT service/channel and phone receive timestamp.
+
+This means records downloaded by build 31 while the live parser was raw-only can be interpreted locally after updating the app; the strap does not need to replay already-acknowledged chunks. No new physiological samples are generated, and historical RR values remain diagnostic-only. Other layouts and firmware profiles are untouched.
