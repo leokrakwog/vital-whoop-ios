@@ -24,7 +24,7 @@
 - [x] Restore the selected peripheral after Bluetooth becomes available; explicit disconnect disables retries.
 - [x] Connection and GATT service-discovery timeouts with explicit status reporting.
 - [x] Discover the WHOOP 5 custom service, subscribe to its four notification channels and identify the command characteristic.
-- [x] Run CLIENT_HELLO only after all supported notification subscriptions are active; correlate its command response before enabling history sync.
+- [x] Run CLIENT_HELLO only after all supported notification subscriptions are active and readable firmware/hardware identity is available; correlate its command response before enabling history sync.
 - [x] Preserve original custom-channel notification payloads locally before parsing.
 - [x] Export complete CRC-valid WHOOP history/protocol frames (types 47/49/56) reconstructed from per-channel saved BLE notifications, with firmware metadata and without type-40 HR/RR samples or device identifiers.
 - [x] Verify discovery, connection, standard HR/RR, battery and all four proprietary notification subscriptions on the physical WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0.
