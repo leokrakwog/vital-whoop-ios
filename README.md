@@ -1,6 +1,6 @@
 # VITAL
 
-## Latest milestone: 0.16.20 (build 43)
+## Latest milestone: 0.16.21 (build 44)
 
 The physical WHOOP 5.0 / WG50_r45 / firmware 50.44.1.0 profile has target-gated structural decoding for R18 and R26 history records. The latest full device archive contains 58 R26 records across two bursts (1,450 raw codes total), with the original 88-byte frames retained. Device diagnostics now summarize the complete reconstructed raw-code range and signed-delta distribution, including Int16 saturation counts. R26 remains uncalibrated: VITAL does not infer wavelengths, sample rate, SpO2, sleep, HRV or Readiness from these values. R20, R21 and other firmware profiles remain opaque until separately validated.
 
@@ -16,7 +16,7 @@ A personal, local-first iOS companion for the WHOOP 5.0. VITAL is an independent
 - Native SwiftUI shell with five tabs: Today, Sleep, Load, Trends and Device.
 - Clearly labelled demo data; fixture values are never represented as sensor measurements.
 - Platform-pure Swift core package with SQLite-backed local storage.
-- Five-minute RR time-domain analysis: RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR, with explicit sample, continuity and quality gates. Poincaré SD2 and SD1/SD2 are calculated from the same accepted adjacent pairs; SD1 is retained internally but not shown separately because of its close relationship to RMSSD. All remain experimental PPG-derived PRV metrics, outside readiness.
+- Five-minute RR time-domain analysis: RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR, with explicit sample, continuity and quality gates. A separate RR-stream continuity panel reports actual latest-window and longest-run coverage without synthesizing missing intervals. Poincaré SD2 and SD1/SD2 are calculated from the same accepted adjacent pairs; SD1 is retained internally but not shown separately because of its close relationship to RMSSD. All remain experimental PPG-derived PRV metrics, outside readiness.
 - Assigns stable, monotonically increasing RR sample order per device across packets that share the same whole-second timestamp; restores its sequence high-water mark from SQLite without interpreting the unresolved subsecond field. A non-correcting local-median screen reports statistical RR outlier candidates; it never labels ectopic beats or arrhythmias, modifies source values, or feeds readiness. Validated ectopic-beat handling remains future work.
 - Provisional personal-baseline readiness composite. It is not WHOOP Recovery and is not clinically validated.
 - Rolling 28-day personal baseline builder, requiring at least seven valid daily observations per metric; Trends exposes per-metric coverage and conservative 7/14/21-day confidence tiers.

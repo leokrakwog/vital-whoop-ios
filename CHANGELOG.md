@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.21 (build 44)
+
+- Adds a non-scoring RR continuity diagnostic for the most recently active device: total/accepted/rejected intervals, latest five-minute counts and longest accepted run.
+- Breaks continuity at rejected or implausible intervals and gaps above five seconds; does not bridge or correct RR observations.
+- Shows the longest observed continuous run beside five-minute PRV so missing coverage is explained instead of silently appearing as an unavailable metric.
+- Adds regression tests for gaps, rejected values, implausible values, recent-window coverage and multi-device isolation.
+
 ## 0.16.20 (build 43)
 
 - Extends R26 raw diagnostics with min/median/max across all reconstructed codes, signed-delta direction counts and Int16 saturation counts.

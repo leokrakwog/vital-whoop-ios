@@ -67,6 +67,7 @@
 - [x] Five-minute RR time-domain metrics (RMSSD, SDRR, pRR20, pRR50, mean/median RR and CVRR) with one-device isolation, coverage and quality gates; PPG-derived PRV remains separate from readiness.
 - [x] Poincaré SD1/SD2 axes and SD1/SD2 ratio from the same accepted contiguous RR pairs, with reference-formula tests; PPG-derived PRV only, not readiness.
 - [x] Add a non-correcting local-median RR outlier screen with continuity segmentation, transparent candidate counts and synthetic tests; it does not identify ectopy or feed readiness.
+- [x] Expose RR accepted/rejected counts and longest continuous runs by device and recent window; keep this diagnostic separate from PRV scoring.
 - [ ] HRV quality and ectopic-beat handling; compare independent implementations.
 - [x] Personal baseline coverage by metric over completed days, with minimum seven-day threshold and transparent 7/14/21-day confidence tiers; confidence describes sample coverage, not clinical accuracy.
 - [x] Preserve monotonically increasing per-device RR sample order across packet boundaries and same-second timestamps; restore sequence high-water marks from persisted samples without inferring beat timestamps.

@@ -1,5 +1,13 @@
 # VITAL — source audit and implementation decisions
 
+## RR-stream continuity from the full 2026-12-30 archive
+
+The build-41 export contains 742 RR samples: 737 marked accepted and 5 rejected. Applying the same plausibility range as the five-minute PRV analyzer (300–2,000 ms), the most recent five-minute window contains 32 accepted intervals. Its longest continuous segment (maximum inter-observation gap 5 seconds) contains 28 intervals across 21 seconds. The longest continuous segment anywhere in the export contains 97 intervals across 72 seconds.
+
+The current five-minute analyzer requires at least 100 accepted RR intervals, 80 successive accepted pairs, 240 seconds of observed span and at least 80% accepted observations. The physical export therefore cannot produce a five-minute PRV result, despite having hundreds of RR samples overall. Build 44 adds a UI diagnostic for this coverage gap; it does not lower the threshold or infer missing beats.
+
+The same export contains 3,047 R18 records, all with coarse sleep-state bits equal to WAKE. The synchronized interval is 2026-12-30 09:35:29–12:22:36 UTC (10:35–13:22 local Italy). This archive does not support a sleep session or overnight HRV conclusion.
+
 ## R26 raw-code distribution diagnostics — 2026-12-30
 
 The R26 Device panel now reports the range and median of all reconstructed integer codes, the counts of positive/negative/zero adjacent deltas, and the number of deltas equal to the signed Int16 limits (+32767/-32768). A complete R26 window must contain exactly 25 reconstructed codes to contribute to these aggregate summaries.
